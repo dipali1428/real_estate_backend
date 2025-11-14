@@ -1,0 +1,221 @@
+import bcrypt from "bcrypt";
+import jwt from "jsonwebtoken";
+import pool from "../config/db.js";
+import dotenv from "dotenv";
+import { Resend } from "resend";
+
+dotenv.config();
+const resend = new Resend(process.env.RESEND_API_KEY);
+
+// 🔹 REGISTER PARTNER
+export const registerPartner = async (req, res) => {
+  try {
+    const {
+      name,
+      email,
+      mobile,
+      pan,
+      city,
+      head,
+      category,
+      password,
+      confirm_password,
+    } = req.body;
+
+    // Validation
+    if (
+      !name ||
+      !email ||
+      !mobile ||
+      !pan ||
+      !city ||
+      !head ||
+      !category ||
+      !password
+    )
+      return res.status(400).json({ message: "All fields are required." });
+
+    if (password !== confirm_password)
+      return res.status(400).json({ message: "Passwords do not match." });
+
+    // Check Email / Mobile /Pan
+    const emailCheck = await pool.query(
+      `SELECT id FROM tbl_registeredusers WHERE email = $1`,
+      [email]
+    );
+    if (emailCheck.rows.length > 0)
+      return res.status(400).json({ message: "Email already registered." });
+
+    const mobileCheck = await pool.query(
+      `SELECT id FROM tbl_registeredusers WHERE mobile = $1`,
+      [mobile]
+    );
+    if (mobileCheck.rows.length > 0)
+      return res
+        .status(400)
+        .json({ message: "Mobile number already registered." });
+
+    const panCheck = await pool.query(
+      `SELECT id FROM tbl_registeredusers WHERE pan = $1`,
+      [pan]
+    );
+    if (panCheck.rows.length > 0)
+      return res
+        .status(400)
+        .json({ message: "PAN number already registered." });
+
+    // Hash password
+    const hashedPassword = await bcrypt.hash(password, 10);
+
+    // ✅ No adv_id in query — PostgreSQL trigger handles it
+    const insertQuery = `
+      INSERT INTO tbl_registeredusers (name, email, mobile, pan, city, head, category, password)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      RETURNING id, adv_id, name, email, mobile;
+    `;
+    const { rows } = await pool.query(insertQuery, [
+      name,
+      email,
+      mobile,
+      pan,
+      city,
+      head,
+      category,
+      hashedPassword,
+    ]);
+
+    const user = rows[0];
+
+    // ✅ Send welcome email via Resend
+    try {
+      await resend.emails.send({
+        from: "Infinity Arthvishva <no-reply@infinityarthvishva.com>",
+        to: email, // send to registered user's email
+        subject: "Welcome to Infinity Arthvishva!",
+        html: `
+       <div style="font-family: Arial, sans-serif; background-color: #f9f9f9; padding: 30px;">
+          <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); overflow: hidden;">
+            <div style="background: linear-gradient(90deg, #2076C7, #1CADA3); color: #ffffff; padding: 20px 25px;">
+              <h2 style="margin: 0; font-size: 22px;">Advisory Code Activated Successfully – Welcome to Infinity Arthvishva</h2>
+            </div>
+
+        <div style="padding: 25px; color: #333333; line-height: 1.6;">
+            <p style="font-size: 16px;">Dear ${name},</p>
+
+          <p style="font-size: 15px;">
+            We&rsquo;re pleased to inform you that your Advisory Code has been successfully activated!<br/>
+            Welcome to <b>Infinity Arthvishva Advisory Pvt. Ltd.</b>.
+          </p>
+
+          <div style="margin-top: 15px; font-size: 15px;">
+            <p><b>Advisory Code:</b> ${user.adv_id}</p>
+            <p><b>Username:</b> ${email}</p>
+            <p><b>Password:</b> ${password}</p>
+          </div>
+
+          <p style="margin-top: 20px; font-size: 15px;">
+            You can now log in to your DSA Portal to explore your dashboard, manage clients, and access exclusive advisory tools and resources.
+          </p>
+
+          <hr style="border: none; border-top: 1px solid #e0e0e0; margin: 25px 0;"/>
+
+          <p style="font-size: 14px; margin: 0;">📧 <b>Email:</b> info@infinityarthvishva.com</p>
+          <p style="font-size: 14px; margin: 5px 0;">📞 <b>Toll-Free Number:</b> 1800 532 7600</p>
+          <p style="font-size: 14px; margin: 5px 0 20px;">🌐 <b>Website:</b> <a href="https://www.infinityarthvishva.com" style="color: #2076C7; text-decoration: none;">www.infinityarthvishva.com</a></p>
+
+          <p style="font-size: 15px;">Thank you for being a valued part of our advisory network. We look forward to a successful journey together!</p>
+
+          <p style="font-weight: bold; margin-top: 20px;">Best regards,<br/>Team Infinity Arthvishva</p>
+
+          <small style="display: block; color: #888888; font-size: 12px; text-align: center; margin-top: 25px;">
+            This is an automated email. Please do not reply.
+          </small>
+        </div>
+      </div>
+    </div>
+
+        `,
+      });
+    } catch (emailErr) {
+      console.error("Resend Email Error:", emailErr);
+    }
+
+    // 🔸 Respond success
+    return res.status(201).json({
+      message: "Registration successful! A confirmation email has been sent,",
+      user,
+    });
+  } catch (err) {
+    console.error("Register error:", err);
+    return res.status(500).json({ message: "Internal server error." });
+  }
+};
+
+// 🔹 LOGIN PARTNER
+export const loginPartner = async (req, res) => {
+  try {
+    const { identifier, password } = req.body;
+    if (!identifier || !password)
+      return res
+        .status(400)
+        .json({ message: "Email/Phone and password required." });
+
+    const query = `SELECT * FROM tbl_registeredusers WHERE email = $1 OR mobile = $1`;
+    const { rows } = await pool.query(query, [identifier]);
+
+    if (rows.length === 0)
+      return res.status(400).json({ message: "Invalid credentials." });
+
+    const user = rows[0];
+    const isMatch = await bcrypt.compare(password, user.password);
+    if (!isMatch)
+      return res.status(400).json({ message: "Invalid credentials." });
+
+    // Generate JWT
+    const token = jwt.sign(
+      { id: user.id, adv_id: user.adv_id, email: user.email },
+      process.env.JWT_SECRET,
+      { expiresIn: "30h" }
+    );
+
+    delete user.password;
+
+    return res.status(200).json({
+      message: "Login successful",
+      token,
+      user,
+    });
+  } catch (err) {
+    console.error("Login error:", err);
+    return res.status(500).json({ message: "Internal server error." });
+  }
+};
+
+// 🔹 GET PROFILE
+export const getProfile = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+
+    if (!userId)
+      return res.status(400).json({ message: "User ID missing in token." });
+
+    const query = `
+      SELECT id, adv_id, name, email, mobile, pan, city, head, category, date_joined
+      FROM tbl_registeredusers
+      WHERE id = $1
+      LIMIT 1;
+    `;
+    const { rows } = await pool.query(query, [userId]);
+
+    if (rows.length === 0)
+      return res.status(404).json({ message: "User not found." });
+
+    return res.status(200).json({
+      message: "Profile fetched successfully.",
+      user: rows[0],
+    });
+  } catch (err) {
+    console.error("Profile Error:", err);
+    return res.status(500).json({ message: "Internal server error." });
+  }
+};

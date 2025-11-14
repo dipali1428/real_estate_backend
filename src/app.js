@@ -1,0 +1,28 @@
+import express from "express";
+import cors from "cors";
+import authRoutes from "./routes/authRoutes.js";
+import cibilRoutes from "./routes/cibilRoutes.js";
+import contactRoutes from "./routes/contactRoutes.js";
+
+const app = express();
+
+app.use(cors({ origin: "*", credentials: true }));
+app.use(express.json());
+
+// ✅ Health route
+app.get("/", (req, res) => {
+  res.json({ status: "ok", message: "Infi Dash Express Backend Running" });
+});
+
+// ✅ Auth routes
+app.use("/api/auth", authRoutes);
+app.use("/api/cibil", cibilRoutes);
+app.use("/api/contact", contactRoutes);
+
+// ✅ Error handler
+app.use((err, req, res, next) => {
+  console.error("Global Error:", err.message);
+  res.status(500).json({ message: "Internal server error" });
+});
+
+export default app;
