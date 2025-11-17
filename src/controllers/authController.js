@@ -219,3 +219,96 @@ export const getProfile = async (req, res) => {
     return res.status(500).json({ message: "Internal server error." });
   }
 };
+
+// 🔹 UPDATE PROFILE
+export const updateProfile = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    const { email, mobile, head, category, password } = req.body;
+
+    if (!userId) {
+      return res.status(401).json({ message: "Unauthorized. User not found." });
+    }
+
+    // Fetch existing user
+    const { rows: users } = await pool.query(
+      "SELECT * FROM tbl_registeredusers WHERE id = $1",
+      [userId]
+    );
+
+    if (users.length === 0) {
+      return res.status(404).json({ message: "User not found." });
+    }
+
+    // 🧩 Duplicate checks (excluding self)
+    if (email) {
+      const emailCheck = await pool.query(
+        "SELECT id FROM tbl_registeredusers WHERE email = $1 AND id != $2",
+        [email, userId]
+      );
+      if (emailCheck.rows.length > 0)
+        return res.status(400).json({ message: "Email already registered." });
+    }
+
+    if (mobile) {
+      const mobileCheck = await pool.query(
+        "SELECT id FROM tbl_registeredusers WHERE mobile = $1 AND id != $2",
+        [mobile, userId]
+      );
+      if (mobileCheck.rows.length > 0)
+        return res
+          .status(400)
+          .json({ message: "Mobile number already registered." });
+    }
+
+    // 🧩 Prepare update fields
+    const updates = [];
+    const values = [];
+    let idx = 1;
+
+    if (email) {
+      updates.push(`email = $${idx++}`);
+      values.push(email);
+    }
+    if (mobile) {
+      updates.push(`mobile = $${idx++}`);
+      values.push(mobile);
+    }
+    if (head) {
+      updates.push(`head = $${idx++}`);
+      values.push(head);
+    }
+    if (category) {
+      updates.push(`category = $${idx++}`);
+      values.push(category);
+    }
+    if (password) {
+      const hashed = await bcrypt.hash(password, 10);
+      updates.push(`password = $${idx++}`);
+      values.push(hashed);
+    }
+
+    if (updates.length === 0) {
+      return res.status(400).json({ message: "No fields to update." });
+    }
+
+    // 🧩 Execute update
+    const query = `
+      UPDATE tbl_registeredusers
+      SET ${updates.join(", ")}, updated_at = NOW()
+      WHERE id = $${idx}
+      RETURNING id, adv_id, name, email, mobile, head, category, city, pan;
+    `;
+    values.push(userId);
+
+    const { rows } = await pool.query(query, values);
+
+    return res.status(200).json({
+      message: "Profile updated successfully.",
+      user: rows[0],
+    });
+  } catch (err) {
+    console.error("Update Profile Error:", err);
+    return res.status(500).json({ message: "Internal server error." });
+  }
+};

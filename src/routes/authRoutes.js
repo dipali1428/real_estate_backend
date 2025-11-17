@@ -1,5 +1,10 @@
 import express from "express";
-import { registerPartner, loginPartner, getProfile } from "../controllers/authController.js";
+import {
+  registerPartner,
+  loginPartner,
+  getProfile,
+  updateProfile,
+} from "../controllers/authController.js";
 import { authenticateToken } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
@@ -7,7 +12,10 @@ const router = express.Router();
 router.post("/register", registerPartner);
 router.post("/login", loginPartner);
 
-// ✅ Protected route: Get profile
+// ✅ Get profile
 router.get("/profile", authenticateToken, getProfile);
+
+// ✅ Edit profile
+router.put("/profile", authenticateToken, updateProfile);
 
 export default router;
