@@ -9,7 +9,7 @@ export const contactUs = async (req, res) => {
     }
 
     const query = `
-      INSERT INTO tb_contactus (name, email, phone, message)
+      INSERT INTO tbl_contactus (name, email, phone, message)
       VALUES ($1, $2, $3, $4)
       RETURNING enquiry_id, entry_time
     `;
