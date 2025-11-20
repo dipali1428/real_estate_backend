@@ -13,6 +13,7 @@ export const contactUs = async (req, res) => {
       VALUES ($1, $2, $3, $4)
       RETURNING enquiry_id, entry_time
     `;
+    console.log("🔥 Running query:", query);
     const values = [name, email, phone, message];
     const { rows } = await pool.query(query, values);
 
