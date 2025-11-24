@@ -90,12 +90,17 @@ export const registerPartner = async (req, res) => {
     try {
       await resend.emails.send({
         from: "Infinity Arthvishva <no-reply@infinityarthvishva.com>",
-        to: email, // send to registered user's email
+        to: email,
         subject: "Welcome to Infinity Arthvishva!",
         html: `
-       <div style="font-family: Arial, sans-serif; background-color: #f9f9f9; padding: 30px;">
-          <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); overflow: hidden;">
-            <div style="background: linear-gradient(90deg, #2076C7, #1CADA3); color: #ffffff; padding: 20px 25px;">
+       <div style="font-family: Arial, sans-serif; background-color: #f9f9f9; padding: 5px;">
+          <div style="max-width: 800px; margin: 0 auto; background: #ffffff; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); overflow: hidden;">
+
+           <div style="text-align: center; padding: 20px 0;">
+              <img src="https://www.infinityarthvishva.com/logo.png " alt="Infinity Arthvishva Logo" style="width: 150px; height: auto;" />
+            </div>
+
+            <div style="background: linear-gradient(90deg, #2076C7, #1CADA3); color: #ffffff; padding: 20px 20px;">
               <h2 style="margin: 0; font-size: 22px;">Advisory Code Activated Successfully – Welcome to Infinity Arthvishva</h2>
             </div>
 
@@ -104,7 +109,7 @@ export const registerPartner = async (req, res) => {
 
           <p style="font-size: 15px;">
             We&rsquo;re pleased to inform you that your Advisory Code has been successfully activated!<br/>
-            Welcome to <b>Infinity Arthvishva Advisory Pvt. Ltd.</b>.
+            Welcome to <b>Infinity Arthvishva.</b>.
           </p>
 
           <div style="margin-top: 15px; font-size: 15px;">
@@ -310,5 +315,41 @@ export const updateProfile = async (req, res) => {
   } catch (err) {
     console.error("Update Profile Error:", err);
     return res.status(500).json({ message: "Internal server error." });
+  }
+};
+
+// 🔹 VERIFY PROFILE
+export const verifyUser = async (req, res) => {
+  try {
+    const { identifier } = req.body;
+
+    if (!identifier) {
+      return res.status(400).json({ message: "Identifier is required" });
+    }
+
+    const query = `
+      SELECT id 
+      FROM tbl_registeredusers 
+      WHERE email = $1 OR mobile = $1
+      LIMIT 1;
+    `;
+
+    const { rows } = await pool.query(query, [identifier]);
+
+    if (rows.length === 0) {
+      return res.status(404).json({
+        exists: false,
+        message: "User not found",
+      });
+    }
+
+    return res.status(200).json({
+      exists: true,
+      // user: rows[0],
+      message: "User exists",
+    });
+  } catch (error) {
+    console.error("Verify user error:", error);
+    res.status(500).json({ message: "Internal server error" });
   }
 };

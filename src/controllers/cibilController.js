@@ -19,7 +19,7 @@ export const checkCibilScore = async (req, res) => {
 
     if (existing.rows.length > 0) {
       return res.status(400).json({
-        message: "CIBIL check already requested recently for this user.",
+        message: "CIBIL check already requested recently for you.",
       });
     }
 
