@@ -169,12 +169,11 @@ export const loginPartner = async (req, res) => {
     const { rows } = await pool.query(query, [identifier]);
 
     if (rows.length === 0)
-      return res.status(400).json({ message: "Invalid credentials." });
+      return res.status(400).json({ message: "Invalid Email." });
 
     const user = rows[0];
     const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch)
-      return res.status(400).json({ message: "Invalid credentials." });
+    if (!isMatch) return res.status(400).json({ message: "Invalid Password." });
 
     // Generate JWT
     const token = jwt.sign(
@@ -351,5 +350,51 @@ export const verifyUser = async (req, res) => {
   } catch (error) {
     console.error("Verify user error:", error);
     res.status(500).json({ message: "Internal server error" });
+  }
+};
+
+// 🔹 UPDATE PASSWORD
+export const updatePassword = async (req, res) => {
+  try {
+    const { identifier, newPassword } = req.body;
+
+    if (!identifier || !newPassword) {
+      return res.status(400).json({ message: "Missing required fields." });
+    }
+
+    // Check if user exists via email or mobile
+    const checkQuery = `
+      SELECT id 
+      FROM tbl_registeredusers
+      WHERE email = $1 OR mobile = $1
+      LIMIT 1;
+    `;
+
+    const result = await pool.query(checkQuery, [identifier]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: "Account not found." });
+    }
+
+    const userId = result.rows[0].id;
+
+    // Hash new password
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+    // Update password
+    const updateQuery = `
+      UPDATE tbl_registeredusers
+      SET password = $1, updated_at = NOW()
+      WHERE id = $2;
+    `;
+
+    await pool.query(updateQuery, [hashedPassword, userId]);
+
+    return res.status(200).json({
+      message: "Password updated successfully.",
+    });
+  } catch (error) {
+    console.error("Update password error:", error);
+    return res.status(500).json({ message: "Internal server error." });
   }
 };
