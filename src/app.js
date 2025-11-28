@@ -3,6 +3,7 @@ import cors from "cors";
 import authRoutes from "./routes/authRoutes.js";
 import cibilRoutes from "./routes/cibilRoutes.js";
 import contactRoutes from "./routes/contactRoutes.js";
+import supportRoutes from "./routes/supportRoutes.js";
 
 const app = express();
 
@@ -18,6 +19,7 @@ app.get("/", (req, res) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/cibil", cibilRoutes);
 app.use("/api/contact", contactRoutes);
+app.use("/api/support", supportRoutes);
 
 // ✅ Error handler
 app.use((err, req, res, next) => {

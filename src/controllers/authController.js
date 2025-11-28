@@ -169,7 +169,7 @@ export const loginPartner = async (req, res) => {
     const { rows } = await pool.query(query, [identifier]);
 
     if (rows.length === 0)
-      return res.status(400).json({ message: "Invalid Email." });
+      return res.status(400).json({ message: "Invalid Email or Mobile." });
 
     const user = rows[0];
     const isMatch = await bcrypt.compare(password, user.password);
