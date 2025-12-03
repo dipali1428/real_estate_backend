@@ -12,10 +12,11 @@ const app = express();
 app.use(
   cors({
     origin: [
-      "http://localhost:3000",
-      "http://192.168.1.83:3000",
-      "https://infinityarthvishva.com",
-      "https://web-frontend-main-three.vercel.app",
+      // "http://localhost:3000",
+      // "http://192.168.1.83:3000",
+      // "https://infinityarthvishva.com",
+      // "https://web-frontend-main-three.vercel.app",
+      "*",
     ],
     credentials: true,
     // allowedHeaders: ["Content-Type", "Authoriza   tion"],
