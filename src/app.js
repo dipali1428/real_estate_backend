@@ -14,7 +14,7 @@ app.use(
     origin: [
       "http://localhost:3000",
       "http://192.168.1.83:3000",
-      "https://www.infinityarthvishva.com",
+      "https://infinityarthvishva.com",
       "https://web-frontend-main-three.vercel.app",
     ],
     credentials: true,
