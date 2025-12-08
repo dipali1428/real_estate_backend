@@ -1,6 +1,18 @@
 import pool from "../../config/db.js";
+import bcrypt from "bcrypt";
 
+// 🔹 GET DSA LIST
 export const getDSAList = async (req, res) => {
+  const userRole = req.user?.role;
+
+  // 2. Security Check: Ensure role exists AND matches the required admin value
+  if (!userRole || userRole !== "ADMIN") {
+    return res.status(403).json({
+      success: false,
+      message: "Access denied.",
+    });
+  }
+
   try {
     const query = `
       SELECT 
@@ -33,6 +45,321 @@ export const getDSAList = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Internal server error.",
+    });
+  }
+};
+
+// 🔹 SEARCH DSA LIST
+export const searchDSA = async (req, res) => {
+  const userRole = req.user?.role;
+
+  if (!userRole || userRole !== "ADMIN") {
+    return res.status(403).json({ success: false, message: "Access denied." });
+  }
+
+  try {
+    let { search = "" } = req.query;
+    const normalizedSearch = `%${search
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "")}%`;
+
+    const query = `
+      SELECT 
+        id,
+        adv_id,
+        name,
+        email,
+        mobile,
+        pan,
+        city,
+        head,
+        category,
+        role,
+        date_joined,
+        updated_at
+      FROM tbl_registeredusers
+      WHERE role = 'DSA'
+      AND (
+        REPLACE(LOWER(adv_id), '_', '') LIKE $1 OR
+        LOWER(name) LIKE $1 OR
+        LOWER(email) LIKE $1 OR
+        LOWER(mobile) LIKE $1
+      )
+      ORDER BY id ASC;
+    `;
+
+    const { rows } = await pool.query(query, [normalizedSearch]);
+
+    return res.status(200).json({
+      success: true,
+      count: rows.length,
+      dsalist: rows,
+    });
+  } catch (err) {
+    console.error("Error fetching DSA list:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error.",
+    });
+  }
+};
+
+// 🔹 UPDATE DSA
+export const updateDSAUser = async (req, res) => {
+  const adminRole = req.user?.role;
+
+  // Only ADMIN can edit users
+  if (!adminRole || adminRole !== "ADMIN") {
+    return res.status(403).json({
+      success: false,
+      message: "Access denied.",
+    });
+  }
+
+  const { id } = req.params;
+
+  const {
+    name,
+    email,
+    mobile,
+    pan,
+    city,
+    password,
+    role, // admin can change role
+  } = req.body;
+
+  try {
+    if (!name || !email || !mobile || !pan || !city || !role) {
+      return res.status(400).json({
+        success: false,
+        message: "Name, Email, Mobile, PAN, City & Role are required.",
+      });
+    }
+
+    let hashedPassword = null;
+
+    if (password && password.trim() !== "") {
+      hashedPassword = await bcrypt.hash(password, 10);
+    }
+
+    const query = `
+      UPDATE tbl_registeredusers
+      SET 
+        name = $1,
+        email = $2,
+        mobile = $3,
+        pan = $4,
+        city = $5,
+        role = $6,
+        updated_at = CURRENT_TIMESTAMP
+        ${hashedPassword ? ", password = $7" : ""}
+      WHERE id = ${hashedPassword ? "$8" : "$7"}
+      RETURNING 
+        id,
+        adv_id,
+        name,
+        email,
+        mobile,
+        pan,
+        city,
+        role,
+        date_joined,
+        updated_at;
+    `;
+
+    const params = hashedPassword
+      ? [name, email, mobile, pan, city, role, hashedPassword, id]
+      : [name, email, mobile, pan, city, role, id];
+
+    const { rows } = await pool.query(query, params);
+
+    if (rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "User updated successfully.",
+      user: rows[0],
+    });
+  } catch (error) {
+    console.error("Update DSA Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal Server Error.",
+    });
+  }
+};
+
+// 🔹 DELETE DSA
+export const deleteDSAUser = async (req, res) => {
+  const adminRole = req.user?.role;
+
+  if (!adminRole || adminRole !== "ADMIN") {
+    return res.status(403).json({ success: false, message: "Access denied." });
+  }
+
+  const { id } = req.params;
+
+  try {
+    const query = `
+      DELETE FROM tbl_registeredusers 
+      WHERE id = $1 
+      RETURNING id, name, email
+    `;
+    const { rows } = await pool.query(query, [id]);
+
+    if (rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found or already deleted.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "User deleted successfully",
+      deletedUser: rows[0],
+    });
+  } catch (err) {
+    console.error("Error deleting user:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error.",
+    });
+  }
+};
+
+// 🔹 GET CONTACT US ENQUIRY
+export const getContactUs = async (req, res) => {
+  try {
+    const userRole = req.user?.role;
+
+    // 2. Security Check: Ensure role exists AND matches the required admin value
+    if (!userRole || userRole !== "ADMIN") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied.",
+      });
+    }
+
+    const query = `
+      SELECT 
+        enquiry_id,
+        name,
+        email,
+        phone,
+        message,
+        entry_time,
+        status
+      FROM tbl_contactus
+      ORDER BY entry_time ASC; 
+    `;
+
+    const { rows } = await pool.query(query);
+
+    return res.status(200).json({
+      success: true,
+      count: rows.length,
+      contactus: rows,
+    });
+  } catch (error) {
+    console.error("Error fetching contact data:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error.",
+    });
+  }
+};
+
+// 🔹 GET ADMIN PROFILE
+export const getAdminProfile = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    const userRole = req.user?.role;
+
+    if (!userRole || userRole !== "ADMIN") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied.",
+      });
+    }
+
+    const query = `
+      SELECT id, name, email, mobile, role
+      FROM tbl_registeredusers
+      WHERE id = $1 AND role = 'ADMIN'
+      LIMIT 1;
+    `;
+
+    const { rows } = await pool.query(query, [userId]);
+
+    if (rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Admin profile not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Profile fetched successfully.",
+      user: rows[0],
+    });
+  } catch (err) {
+    console.error("Profile Error:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error.",
+    });
+  }
+};
+
+// 🔹 GET ALL TICKET
+export const getAllTickets = async (req, res) => {
+  const role = req.user?.role;
+
+  if (!role || role !== "ADMIN") {
+    return res.status(403).json({
+      success: false,
+      message: "Access denied.",
+    });
+  }
+
+  try {
+    const query = `
+      SELECT 
+        id,
+        ticket_id,
+        user_id,
+        name,
+        email,
+        mobile,
+        category,
+        subject,
+        description,
+        status,
+        created_at,
+        updated_at
+      FROM tbl_support_tickets
+      ORDER BY created_at ASC;
+    `;
+
+    const { rows } = await pool.query(query);
+
+    return res.status(200).json({
+      success: true,
+      count: rows.length,
+      tickets: rows,
+    });
+  } catch (err) {
+    console.error("Error fetching tickets:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
     });
   }
 };

@@ -175,20 +175,43 @@ export const loginPartner = async (req, res) => {
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) return res.status(400).json({ message: "Invalid Password." });
 
+    // Create JWT payload
+    const payload = {
+      id: user.id,
+      adv_id: user.adv_id,
+      email: user.email,
+      role: user.role,
+    };
+
     // Generate JWT
-    const token = jwt.sign(
-      { id: user.id, adv_id: user.adv_id, email: user.email },
-      process.env.JWT_SECRET,
-      { expiresIn: "30h" }
-    );
+    const token = jwt.sign(payload, process.env.JWT_SECRET, {
+      expiresIn: "30h",
+    });
 
     delete user.password;
 
     return res.status(200).json({
       message: "Login successful",
       token,
-      user,
+      user: {
+        id: user.id,
+        role: user.role,
+      },
     });
+    // return res
+    //   .cookie("authToken", token, {
+    //     httpOnly: true, // 👈 This is the key security setting
+    //     secure: process.env.NODE_ENV === "production",
+    //     maxAge: 30 * 60 * 60 * 1000, // 30 hours in milliseconds
+    //     path: "/",
+    //     sameSite: "Lax",
+    //   })
+    //   .status(200)
+    //   .json({
+    //     message: "Login successful",
+    //     user: { id: user.id, role: user.role },
+    //     // NOTE: The token itself does not need to be in the JSON body anymore!
+    //   });
   } catch (err) {
     console.error("Login error:", err);
     return res.status(500).json({ message: "Internal server error." });
