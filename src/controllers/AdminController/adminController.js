@@ -259,15 +259,74 @@ export const getContactUs = async (req, res) => {
       ORDER BY entry_time ASC; 
     `;
 
+    const countQuery = `
+      SELECT COUNT(*) AS open_count
+      FROM tbl_contactus
+      WHERE status = 'open';
+    `;
+
     const { rows } = await pool.query(query);
+    const countResult = await pool.query(countQuery);
 
     return res.status(200).json({
       success: true,
       count: rows.length,
+      openCount: countResult.rows[0].open_count,
       contactus: rows,
     });
   } catch (error) {
     console.error("Error fetching contact data:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error.",
+    });
+  }
+};
+
+// 🔹 UPDATE CONTACT US STATUS (Close Inquiry)
+export const updateContactStatus = async (req, res) => {
+  try {
+    const userRole = req.user?.role;
+    const { enquiry_id } = req.params;
+    const { status } = req.body; // expecting "CLOSED"
+
+    if (!userRole || userRole !== "ADMIN") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied.",
+      });
+    }
+
+    if (!enquiry_id) {
+      return res.status(400).json({
+        success: false,
+        message: "Enquiry ID is required",
+      });
+    }
+
+    const updateQuery = `
+      UPDATE tbl_contactus
+      SET status = $1
+      WHERE enquiry_id = $2
+      RETURNING *;
+    `;
+
+    const { rows } = await pool.query(updateQuery, [status, enquiry_id]);
+
+    if (rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Enquiry not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Status updated successfully",
+      updated: rows[0],
+    });
+  } catch (error) {
+    console.error("Error updating contact status:", error);
     return res.status(500).json({
       success: false,
       message: "Internal server error.",
@@ -342,10 +401,13 @@ export const getAllTickets = async (req, res) => {
         subject,
         description,
         status,
+        admin_id,
+        admin_solution,
+        solved_at,
         created_at,
         updated_at
       FROM tbl_support_tickets
-      ORDER BY created_at ASC;
+      ORDER BY created_at DESC;
     `;
 
     const { rows } = await pool.query(query);
@@ -361,5 +423,51 @@ export const getAllTickets = async (req, res) => {
       success: false,
       message: "Internal server error",
     });
+  }
+};
+
+// 🔹 SOLVE TICKET
+export const solveTicket = async (req, res) => {
+  try {
+    const adminId = req.user?.id;
+    const ticketId = req.params.id;
+    const { solution } = req.body;
+
+    if (!adminId)
+      return res
+        .status(401)
+        .json({ message: "Unauthorized. Admin not found." });
+
+    if (!solution)
+      return res.status(400).json({ message: "Solution message is required." });
+
+    const updateQuery = `
+      UPDATE tbl_support_tickets
+      SET 
+        admin_solution = $1,
+        admin_id = $2,
+        status = 'Closed',
+        solved_at = CURRENT_TIMESTAMP,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = $3
+      RETURNING *;
+    `;
+
+    const { rows } = await pool.query(updateQuery, [
+      solution,
+      adminId,
+      ticketId,
+    ]);
+
+    if (rows.length === 0)
+      return res.status(404).json({ message: "Ticket not found." });
+
+    return res.status(200).json({
+      message: "Ticket resolved successfully.",
+      ticket: rows[0],
+    });
+  } catch (error) {
+    console.error("Solve Ticket Error:", error);
+    return res.status(500).json({ message: "Internal server error." });
   }
 };

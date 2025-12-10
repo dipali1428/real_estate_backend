@@ -60,7 +60,8 @@ export const getMyTickets = async (req, res) => {
     }
 
     const query = `
-      SELECT ticket_id, name, category, subject, description, status, created_at
+      SELECT ticket_id, name, category, subject, description, status, admin_solution,
+      solved_at, created_at
       FROM tbl_support_tickets
       WHERE user_id = $1
       ORDER BY created_at DESC;

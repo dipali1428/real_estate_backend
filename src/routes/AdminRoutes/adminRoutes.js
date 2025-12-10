@@ -8,8 +8,10 @@ import {
   getContactUs,
   getAdminProfile,
   getAllTickets,
+  solveTicket,
   updateDSAUser,
   deleteDSAUser,
+  updateContactStatus,
 } from "../../controllers/AdminController/adminController.js";
 
 const router = express.Router();
@@ -21,8 +23,14 @@ router.get("/dsalist/search", authenticateToken, requireAdmin, searchDSA);
 router.put("/dsalist/:id", authenticateToken, requireAdmin, updateDSAUser);
 router.delete("/dsalist/:id", authenticateToken, requireAdmin, deleteDSAUser);
 
-router.get("/contactus", authenticateToken, getContactUs);
+router.get("/contactus", authenticateToken,requireAdmin, getContactUs);
+router.put(
+  "/contactus/status/:enquiry_id",
+  authenticateToken,
+  requireAdmin,
+  updateContactStatus
+);
 
-router.get("/tickets", authenticateToken, getAllTickets);
-
+router.get("/tickets", authenticateToken, requireAdmin, getAllTickets);
+router.put("/tickets/:id/solve", authenticateToken, requireAdmin, solveTicket);
 export default router;
