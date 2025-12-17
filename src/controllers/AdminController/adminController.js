@@ -262,7 +262,7 @@ export const getContactUs = async (req, res) => {
     const countQuery = `
       SELECT COUNT(*) AS open_count
       FROM tbl_contactus
-      WHERE status = 'open';
+      WHERE status = 'Open';
     `;
 
     const { rows } = await pool.query(query);
@@ -370,6 +370,65 @@ export const getAdminProfile = async (req, res) => {
     });
   } catch (err) {
     console.error("Profile Error:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error.",
+    });
+  }
+};
+
+// 🔹 UPDATE ADMIN PROFILE
+export const updateAdminProfile = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    const userRole = req.user?.role;
+
+    if (!userRole || userRole !== "ADMIN") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied.",
+      });
+    }
+
+    const { email, mobile, password } = req.body;
+
+    if (!email || !mobile) {
+      return res.status(400).json({
+        success: false,
+        message: "Email and Mobile are required.",
+      });
+    }
+
+    let hashedPassword = null;
+
+    if (password && password.trim() !== "") {
+      hashedPassword = await bcrypt.hash(password, 10);
+    }
+
+    const query = `
+      UPDATE tbl_registeredusers
+      SET 
+        email = $1,
+        mobile = $2,
+        ${hashedPassword ? "password = $3," : ""}
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = ${hashedPassword ? "$4" : "$3"}
+      RETURNING id, name, email, mobile, role;
+    `;
+
+    const params = hashedPassword
+      ? [email, mobile, hashedPassword, userId]
+      : [email, mobile, userId];
+
+    const { rows } = await pool.query(query, params);
+
+    return res.status(200).json({
+      success: true,
+      message: "Profile updated successfully.",
+      user: rows[0],
+    });
+  } catch (err) {
+    console.error("Update Admin Profile Error:", err);
     return res.status(500).json({
       success: false,
       message: "Internal server error.",

@@ -7,6 +7,7 @@ import {
   searchDSA,
   getContactUs,
   getAdminProfile,
+  updateAdminProfile,
   getAllTickets,
   solveTicket,
   updateDSAUser,
@@ -17,13 +18,19 @@ import {
 const router = express.Router();
 
 router.get("/adminProfile", authenticateToken, requireAdmin, getAdminProfile);
+router.put(
+  "/adminProfile/update",
+  authenticateToken,
+  requireAdmin,
+  updateAdminProfile
+);
 
 router.get("/dsalist", authenticateToken, requireAdmin, getDSAList);
 router.get("/dsalist/search", authenticateToken, requireAdmin, searchDSA);
 router.put("/dsalist/:id", authenticateToken, requireAdmin, updateDSAUser);
 router.delete("/dsalist/:id", authenticateToken, requireAdmin, deleteDSAUser);
 
-router.get("/contactus", authenticateToken,requireAdmin, getContactUs);
+router.get("/contactus", authenticateToken, requireAdmin, getContactUs);
 router.put(
   "/contactus/status/:enquiry_id",
   authenticateToken,
