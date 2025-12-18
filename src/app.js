@@ -3,16 +3,17 @@ import cors from "cors";
 import authRoutes from "./routes/authRoutes.js";
 import cibilRoutes from "./routes/cibilRoutes.js";
 import contactRoutes from "./routes/contactRoutes.js";
-import supportRoutes from "./routes/supportRoutes.js";
 
+import dsaRoutes from "./routes/DsaRoutes/dsaRoutes.js";
 import adminRoutes from "./routes/AdminRoutes/adminRoutes.js";
+import rmRoutes from "./routes/RmRoutes/rmRoutes.js";
 
 const app = express();
 
 app.use(
   cors({
     origin: [
-      // "http://localhost:3000",
+      "http://localhost:3000",
       // "http://192.168.1.83:3000",
       "https://www.infinityarthvishva.com",
       "https://infinityarthvishva.com",
@@ -29,13 +30,14 @@ app.get("/", (req, res) => {
 });
 
 // ✅ Auth routes
-app.use("/api/auth", authRoutes);
-app.use("/api/cibil", cibilRoutes);
+app.use("/api/auth", authRoutes); 
+app.use("/api/cibil", cibilRoutes); 
 app.use("/api/contact", contactRoutes);
-app.use("/api/support", supportRoutes);
 
 // ✅ Admin routes
+app.use("/api/dashboard", dsaRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/rm", rmRoutes);
 
 // ✅ Error handler
 app.use((err, req, res, next) => {
