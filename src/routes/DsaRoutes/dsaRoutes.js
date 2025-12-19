@@ -16,17 +16,27 @@ import {
 const router = express.Router();
 
 // ✅ Get & Edit profile
-router.get("/profile", authenticateToken, getProfile);
-router.put("/profile", authenticateToken, updateProfile);
+router.get("/profile", authenticateToken, requireDsa, getProfile);
+router.put("/profile", authenticateToken, requireDsa, updateProfile);
 
 // ✅ Lead routes
 router.get("/get-leads", authenticateToken, requireDsa, getLeads);
 
 // ✅ Support Ticket routes
-router.post("/support/ticket", authenticateToken, createSupportTicket);
-router.get("/support/my-tickets", authenticateToken, getMyTickets);
+router.post(
+  "/support/ticket",
+  authenticateToken,
+  requireDsa,
+  createSupportTicket
+);
+router.get("/support/my-tickets", authenticateToken, requireDsa, getMyTickets);
 
 // ✅ Create Referral Lead
-router.post("/create-referral-lead", authenticateToken, createReferralLead);
+router.post(
+  "/create-referral-lead",
+  authenticateToken,
+  requireDsa,
+  createReferralLead
+);
 
 export default router;

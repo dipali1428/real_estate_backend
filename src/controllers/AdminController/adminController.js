@@ -530,3 +530,96 @@ export const solveTicket = async (req, res) => {
     return res.status(500).json({ message: "Internal server error." });
   }
 };
+
+// 🔹 GET UNASSIGNED DSAs (ADMIN ONLY)
+export const getUnassignedDSAs = async (req, res) => {
+  const role = req.user?.role;
+
+  if (!role || role !== "ADMIN") {
+    return res.status(403).json({
+      success: false,
+      message: "Access denied.",
+    });
+  }
+
+  const query = `
+    SELECT id, adv_id, name, email, mobile, city, head, category
+    FROM tbl_registeredusers
+    WHERE role = 'DSA'
+      AND referred_by_rm IS NULL
+    ORDER BY date_joined DESC;
+  `;
+
+  const { rows } = await pool.query(query);
+
+  res.json({
+    success: true,
+    count: rows.length,
+    dsas: rows,
+  });
+};
+
+// 🔹 GET RM LIST (ADMIN ONLY)
+export const getRMList = async (req, res) => {
+  try {
+    if (req.user.role !== "ADMIN") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied",
+      });
+    }
+
+    const query = `
+      SELECT
+        id, 
+        name,
+        department,
+        sub_category
+      FROM tbl_registeredusers
+      WHERE role IN ('RM')
+      ORDER BY name ASC;
+    `;
+
+    const { rows } = await pool.query(query);
+
+    return res.status(200).json({
+      success: true,
+      count: rows.length,
+      rms: rows,
+    });
+  } catch (error) {
+    console.error("Get RM List Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+// 🔹 ASSIGN DSA TO RM (ADMIN ONLY)
+export const assignDSAToRM = async (req, res) => {
+  const role = req.user?.role;
+
+  if (!role || role !== "ADMIN") {
+    return res.status(403).json({
+      success: false,
+      message: "Access denied.",
+    });
+  }
+
+  const { dsa_id, rm_id } = req.body;
+
+  await pool.query(
+    `
+    UPDATE tbl_registeredusers
+    SET referred_by_rm = $1
+    WHERE id = $2 AND role = 'DSA'
+    `,
+    [rm_id, dsa_id]
+  );
+
+  res.json({
+    success: true,
+    message: "DSA assigned to RM successfully",
+  });
+};

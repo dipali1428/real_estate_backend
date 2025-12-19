@@ -122,12 +122,19 @@ export const updateProfile = async (req, res) => {
   }
 };
 
-// 🔹 GET SUBIMTTED REFERRAL LEADS
+// 🔹 GET SUBMITTED REFERRAL LEADS (DSA ONLY)
 export const getLeads = async (req, res) => {
   try {
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(401).json({ message: "Unauthorized. User not found." });
+    }
+
     const query = `
       SELECT
         rl.id,
+        rl.ref_id,
         rl.lead_name,
         rl.contact_number,
         rl.email,
@@ -137,10 +144,11 @@ export const getLeads = async (req, res) => {
         rl.status,
         rl.created_at
       FROM tbl_referral_leads rl
-      ORDER BY rl.created_at ASC
+      WHERE rl.dsa_id = $1
+      ORDER BY rl.created_at DESC
     `;
 
-    const { rows } = await pool.query(query);
+    const { rows } = await pool.query(query, [userId]);
 
     return res.status(200).json({
       success: true,

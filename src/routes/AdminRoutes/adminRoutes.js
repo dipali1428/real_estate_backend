@@ -13,6 +13,9 @@ import {
   updateDSAUser,
   deleteDSAUser,
   updateContactStatus,
+  getUnassignedDSAs,
+  getRMList,
+  assignDSAToRM,
 } from "../../controllers/AdminController/adminController.js";
 
 const router = express.Router();
@@ -40,4 +43,18 @@ router.put(
 
 router.get("/tickets", authenticateToken, requireAdmin, getAllTickets);
 router.put("/tickets/:id/solve", authenticateToken, requireAdmin, solveTicket);
+
+// ✅ Get Unassigned DSAs
+router.get(
+  "/unassigned-dsas",
+  authenticateToken,
+  requireAdmin,
+  getUnassignedDSAs
+);
+
+// ✅ Get RM List
+router.get("/rmlist", authenticateToken, requireAdmin, getRMList);
+
+// ✅ Assign DSA to RM (Admin Only)
+router.put("/assign-dsa-to-rm", authenticateToken, requireAdmin, assignDSAToRM);
 export default router;
