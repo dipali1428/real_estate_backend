@@ -3,6 +3,8 @@ import jwt from "jsonwebtoken";
 import pool from "../config/db.js";
 import dotenv from "dotenv";
 import { Resend } from "resend";
+const otpStore = new Map();
+import axios from "axios";
 
 dotenv.config();
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -240,6 +242,129 @@ export const loginPartner = async (req, res) => {
   } catch (err) {
     console.error("Login error:", err);
     return res.status(500).json({ message: "Internal server error." });
+  }
+};
+
+// 🔹 SEND LOGIN OTP
+export const sendLoginOtp = async (req, res) => {
+  const { identifier } = req.body;
+
+  const checkUserQuery = `
+      SELECT id 
+      FROM tbl_registeredusers 
+      WHERE email = $1 OR mobile = $1
+      LIMIT 1;
+    `;
+
+  const { rows } = await pool.query(checkUserQuery, [identifier]);
+
+  if (rows.length === 0) {
+    return res.status(404).json({
+      exists: false,
+      message: "User not registered",
+    });
+  }
+
+  if (!/^[0-9]{10}$/.test(identifier)) {
+    return res.status(400).json({ message: "Invalid mobile number" });
+  }
+
+  const response = await axios.post(
+    process.env.UDO_VERIFY_URL,
+    {
+      configId: process.env.UDO_CONFIG_ID,
+      to: `91${identifier}`,
+    },
+    {
+      headers: {
+        apikey: process.env.UDO_API_KEY,
+        "Content-Type": "application/json",
+      },
+    }
+  );
+
+  const { verifyId } = response.data;
+
+  // 🔐 Store in memory for 1 minute
+  otpStore.set(identifier, {
+    verifyId,
+    expiresAt: Date.now() + 60 * 1000,
+  });
+
+  return res.json({
+    message: "OTP sent successfully",
+  });
+};
+
+// 🔹 VERIFY LOGIN OTP
+export const verifyLoginOtp = async (req, res) => {
+  try {
+    const { identifier, otp } = req.body;
+
+    const record = otpStore.get(identifier);
+    if (!record || Date.now() > record.expiresAt) {
+      otpStore.delete(identifier);
+      return res.status(400).json({ message: "OTP expired or invalid" });
+    }
+
+    // 1️⃣ Validate OTP with UDO
+    const response = await axios.post(
+      process.env.UDO_VALIDATE_URL,
+      {
+        verifyId: record.verifyId,
+        otp,
+      },
+      {
+        headers: {
+          apikey: process.env.UDO_API_KEY,
+          "Content-Type": "application/json",
+        },
+      }
+    );
+
+    if (response.data.error) {
+      return res.status(400).json({ message: "Invalid OTP" });
+    }
+
+    // 2️⃣ OTP is valid → remove from store
+    otpStore.delete(identifier);
+
+    // 3️⃣ FETCH USER (SAME AS loginPartner)
+    const { rows } = await pool.query(
+      `SELECT * FROM tbl_registeredusers WHERE mobile = $1`,
+      [identifier]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    const user = rows[0];
+
+    // 4️⃣ CREATE JWT (SAME PAYLOAD AS loginPartner)
+    const payload = {
+      id: user.id,
+      adv_id: user.adv_id,
+      email: user.email,
+      role: user.role,
+    };
+
+    const token = jwt.sign(payload, process.env.JWT_SECRET, {
+      expiresIn: "30h",
+    });
+
+    // 5️⃣ RETURN SAME RESPONSE STRUCTURE
+    return res.status(200).json({
+      message: "OTP login successful",
+      token,
+      user: {
+        id: user.id,
+        role: user.role,
+      },
+    });
+  } catch (err) {
+    console.error("OTP verify error:", err);
+    return res.status(500).json({ message: "OTP verification failed" });
   }
 };
 

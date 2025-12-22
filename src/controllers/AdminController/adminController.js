@@ -833,6 +833,9 @@ export const addRoleUser = async (req, res) => {
       });
     }
 
+    // 🔐 HASH PASSWORD (ONLY ADDITION)
+    const hashedPassword = await bcrypt.hash(password, 10);
+
     const query = `
       INSERT INTO tbl_registeredusers (
         adv_id,
@@ -873,7 +876,7 @@ export const addRoleUser = async (req, res) => {
       city,
       head,
       category,
-      password,
+      hashedPassword,
       role,
       department,
       sub_category,
