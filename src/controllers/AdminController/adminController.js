@@ -30,7 +30,7 @@ export const getDSAList = async (req, res) => {
         updated_at
       FROM tbl_registeredusers
       WHERE role = 'DSA'
-      ORDER BY id ASC;
+      ORDER BY id DESC;
     `;
 
     const { rows } = await pool.query(query);
@@ -42,6 +42,165 @@ export const getDSAList = async (req, res) => {
     });
   } catch (err) {
     console.error("Error fetching DSA list:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error.",
+    });
+  }
+};
+
+// 🔹 GET OTHER ROLE LIST
+export const getRoleList = async (req, res) => {
+  const userRole = req.user?.role;
+
+  // 2. Security Check: Ensure role exists AND matches the required admin value
+  if (!userRole || userRole !== "ADMIN") {
+    return res.status(403).json({
+      success: false,
+      message: "Access denied.",
+    });
+  }
+
+  try {
+    const query = `
+      SELECT 
+        id,
+        name,
+        email,
+        mobile,
+        city,
+        date_joined,
+        updated_at,
+        role,
+        department,
+        sub_category
+      FROM tbl_registeredusers
+      WHERE role <> 'DSA'
+      ORDER BY id ASC;
+    `;
+
+    const { rows } = await pool.query(query);
+
+    return res.status(200).json({
+      success: true,
+      count: rows.length,
+      rolelist: rows,
+    });
+  } catch (err) {
+    console.error("Error fetching DSA list:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error.",
+    });
+  }
+};
+
+// 🔹 EDIT OTHER ROLE DETAILS
+export const updateRoleUser = async (req, res) => {
+  const userRole = req.user?.role;
+
+  // 🔐 Security Check
+  if (!userRole || userRole !== "ADMIN") {
+    return res.status(403).json({
+      success: false,
+      message: "Access denied.",
+    });
+  }
+
+  try {
+    const { id } = req.params;
+    const { name, email, mobile, city, role, department, sub_category } =
+      req.body;
+
+    if (!id) {
+      return res.status(400).json({
+        success: false,
+        message: "User ID is required.",
+      });
+    }
+
+    // 🧩 Check if user exists
+    const existingUser = await pool.query(
+      "SELECT id FROM tbl_registeredusers WHERE id = $1",
+      [id]
+    );
+
+    if (existingUser.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found.",
+      });
+    }
+
+    // 🧩 Prepare dynamic update
+    const updates = [];
+    const values = [];
+    let idx = 1;
+
+    if (name) {
+      updates.push(`name = $${idx++}`);
+      values.push(name);
+    }
+    if (email) {
+      updates.push(`email = $${idx++}`);
+      values.push(email);
+    }
+    if (mobile) {
+      updates.push(`mobile = $${idx++}`);
+      values.push(mobile);
+    }
+    if (city) {
+      updates.push(`city = $${idx++}`);
+      values.push(city);
+    }
+    if (role) {
+      updates.push(`role = $${idx++}`);
+      values.push(role);
+    }
+    if (department) {
+      updates.push(`department = $${idx++}`);
+      values.push(department);
+    }
+    if (sub_category) {
+      updates.push(`sub_category = $${idx++}`);
+      values.push(sub_category);
+    }
+
+    if (updates.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "No fields to update.",
+      });
+    }
+
+    // 🧩 Execute update
+    const query = `
+      UPDATE tbl_registeredusers
+      SET ${updates.join(", ")}, updated_at = NOW()
+      WHERE id = $${idx} AND role <> 'DSA'
+      RETURNING 
+        id,
+        name,
+        email,
+        mobile,
+        city,
+        role,
+        department,
+        sub_category,
+        updated_at;
+    `;
+
+    values.push(id);
+
+    const { rows } = await pool.query(query, values);
+
+    return res.status(200).json({
+      success: true,
+      message: "User updated successfully.",
+      user: rows[0],
+    });
+  } catch (err) {
+    console.error("Error updating role user:", err);
     return res.status(500).json({
       success: false,
       message: "Internal server error.",
@@ -622,4 +781,117 @@ export const assignDSAToRM = async (req, res) => {
     success: true,
     message: "DSA assigned to RM successfully",
   });
+};
+
+// 🔹 ADD NEW USER WITH ROLE (ADMIN ONLY)
+export const addRoleUser = async (req, res) => {
+  const userRole = req.user?.role;
+
+  // 🔐 Admin only
+  if (!userRole || userRole !== "ADMIN") {
+    return res.status(403).json({
+      success: false,
+      message: "Access denied.",
+    });
+  }
+
+  try {
+    const {
+      adv_id,
+      name,
+      email,
+      mobile,
+      pan,
+      city,
+      head,
+      category,
+      password,
+      role,
+      department,
+      sub_category,
+      referral_code,
+    } = req.body;
+
+    if (
+      !adv_id ||
+      !name ||
+      !email ||
+      !mobile ||
+      !pan ||
+      !city ||
+      !head ||
+      !category ||
+      !password ||
+      !role ||
+      !department ||
+      !sub_category ||
+      !referral_code
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "All fields are required.",
+      });
+    }
+
+    const query = `
+      INSERT INTO tbl_registeredusers (
+        adv_id,
+        name,
+        email,
+        mobile,
+        pan,
+        city,
+        head,
+        category,
+        password,
+        role,
+        department,
+        sub_category,
+        referral_code
+      )
+      VALUES (
+        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13
+      )
+      RETURNING
+        id,
+        adv_id,
+        name,
+        email,
+        mobile,
+        role,
+        department,
+        sub_category,
+        date_joined;
+    `;
+
+    const values = [
+      adv_id,
+      name,
+      email,
+      mobile,
+      pan,
+      city,
+      head,
+      category,
+      password,
+      role,
+      department,
+      sub_category,
+      referral_code,
+    ];
+
+    const { rows } = await pool.query(query, values);
+
+    return res.status(201).json({
+      success: true,
+      message: "User added successfully.",
+      user: rows[0],
+    });
+  } catch (err) {
+    console.error("Add Role User Error:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error.",
+    });
+  }
 };

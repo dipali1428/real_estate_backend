@@ -4,6 +4,7 @@ import { requireAdmin } from "../../middleware/roleMiddleware.js";
 
 import {
   getDSAList,
+  getRoleList,
   searchDSA,
   getContactUs,
   getAdminProfile,
@@ -11,11 +12,13 @@ import {
   getAllTickets,
   solveTicket,
   updateDSAUser,
+  updateRoleUser,
   deleteDSAUser,
   updateContactStatus,
   getUnassignedDSAs,
   getRMList,
   assignDSAToRM,
+  addRoleUser,
 } from "../../controllers/AdminController/adminController.js";
 
 const router = express.Router();
@@ -29,6 +32,8 @@ router.put(
 );
 
 router.get("/dsalist", authenticateToken, requireAdmin, getDSAList);
+router.get("/rolelist", authenticateToken, requireAdmin, getRoleList);
+router.put("/rolelist/:id", authenticateToken, requireAdmin, updateRoleUser);
 router.get("/dsalist/search", authenticateToken, requireAdmin, searchDSA);
 router.put("/dsalist/:id", authenticateToken, requireAdmin, updateDSAUser);
 router.delete("/dsalist/:id", authenticateToken, requireAdmin, deleteDSAUser);
@@ -57,4 +62,7 @@ router.get("/rmlist", authenticateToken, requireAdmin, getRMList);
 
 // ✅ Assign DSA to RM (Admin Only)
 router.put("/assign-dsa-to-rm", authenticateToken, requireAdmin, assignDSAToRM);
+
+// ✅ Add New User with Role (Admin Only)
+router.post("/add-role-user", authenticateToken, requireAdmin, addRoleUser);
 export default router;
