@@ -1,52 +1,58 @@
 import pool from "../../config/db.js";
+import bcrypt from "bcrypt";
 
-// 🔹 GET REFERRAL LEADS
+// 🔹 GET MY REFERRAL LEADS (RM ONLY)
 export const getReferralLeads = async (req, res) => {
   try {
-    const userId = req.user.id;
-    const role = req.user.role;
+    const rmId = req.user?.id;
+    const role = req.user?.role;
 
-    let query = `
-      SELECT 
+    if (!rmId || role !== "RM") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied",
+      });
+    }
+
+    const query = `
+      SELECT
         rl.id,
+        rl.ref_id,
         rl.lead_name,
         rl.contact_number,
+        rl.email,
         rl.department,
         rl.sub_category,
-        rl.email,
         rl.notes,
         rl.status,
         rl.created_at,
 
-        dsa.id   AS dsa_id,
-        dsa.name AS dsa_name,
-        dsa.adv_id AS dsa_adv_id,
-
-        rm.id    AS rm_id,
-        rm.name  AS rm_name,
-        rm.referral_code AS rm_referral_code
+        -- 🔹 DSA DETAILS
+        dsa.id      AS dsa_id,
+        dsa.name    AS dsa_name,
+        dsa.adv_id  AS dsa_adv_id,
+        dsa.mobile  AS dsa_mobile
 
       FROM tbl_referral_leads rl
-      JOIN tbl_registeredusers dsa ON rl.dsa_id = dsa.id
-      LEFT JOIN tbl_registeredusers rm ON rl.rm_id = rm.id
+
+      -- DSA who created lead
+      JOIN tbl_registeredusers dsa
+        ON dsa.id = rl.dsa_id
+
+      -- RM who owns the referral
+      JOIN tbl_registeredusers rm
+        ON rm.id = rl.assigned_rm_id
+
+      WHERE
+        rl.assigned_rm_id = $1
+        AND rl.status = 'MY_REFERRAL'
+        AND LOWER(TRIM(rl.department)) = LOWER(TRIM(rm.department))
+        AND LOWER(TRIM(rm.sub_category)) LIKE '%' || LOWER(TRIM(rl.sub_category)) || '%'
+
+      ORDER BY rl.created_at DESC
     `;
 
-    const params = [];
-
-    // 🔐 Role-based filtering
-    if (role === "DSA") {
-      query += ` WHERE rl.dsa_id = $1 `;
-      params.push(userId);
-    } else if (role === "RM") {
-      query += ` WHERE rl.rm_id = $1 `;
-      params.push(userId);
-    }
-
-    // ADMIN → no filter
-
-    query += ` ORDER BY rl.created_at DESC `;
-
-    const { rows } = await pool.query(query, params);
+    const { rows } = await pool.query(query, [rmId]);
 
     return res.status(200).json({
       success: true,
@@ -54,7 +60,166 @@ export const getReferralLeads = async (req, res) => {
       leads: rows,
     });
   } catch (error) {
-    console.error("Get Referral Leads Error:", error);
+    console.error("RM MY_REFERRAL Leads Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+// 🔹 GET INCOMING ASSIGNED LEADS (RM ONLY)
+export const getIncomingAssignedLeads = async (req, res) => {
+  try {
+    const rmId = req.user?.id;
+    const role = req.user?.role;
+
+    if (!rmId || role !== "RM") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied",
+      });
+    }
+
+    // 1️⃣ Get RM department (ONLY department needed)
+    const rmResult = await pool.query(
+      `
+      SELECT department
+      FROM tbl_registeredusers
+      WHERE id = $1 AND role = 'RM'
+      LIMIT 1
+      `,
+      [rmId]
+    );
+
+    if (rmResult.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "RM profile not found",
+      });
+    }
+
+    const { department } = rmResult.rows[0];
+
+    // 2️⃣ Fetch INCOMING leads assigned to this RM
+    const query = `
+      SELECT
+        rl.id,
+        rl.ref_id,
+        rl.lead_name,
+        rl.contact_number,
+        rl.email,
+        rl.department,
+        rl.sub_category,
+        rl.status,
+        rl.created_at,
+
+        -- 🔹 DSA DETAILS
+        dsa.id     AS dsa_id,
+        dsa.name   AS dsa_name,
+        dsa.adv_id AS dsa_adv_id,
+        dsa.mobile AS dsa_mobile
+
+      FROM tbl_referral_leads rl
+
+      JOIN tbl_registeredusers dsa
+        ON dsa.id = rl.dsa_id
+
+      WHERE
+        rl.assigned_rm_id = $1
+        AND rl.status = 'INCOMING'
+        AND LOWER(TRIM(rl.department)) = LOWER(TRIM($2))
+
+      ORDER BY rl.created_at DESC
+    `;
+
+    const { rows } = await pool.query(query, [rmId, department]);
+
+    return res.status(200).json({
+      success: true,
+      count: rows.length,
+      leads: rows,
+    });
+  } catch (error) {
+    console.error("Incoming Assigned Leads Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+// 🔹 GET OUTGOING REFERRAL LEADS (RM ONLY): DSAs referred by THIS RM created a lead, but it got assigned to ANOTHER RM
+export const getOutgoingReferralLeads = async (req, res) => {
+  try {
+    const rmId = req.user?.id;
+    const role = req.user?.role;
+
+    if (!rmId || role !== "RM") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied",
+      });
+    }
+
+    const query = `
+      SELECT
+        rl.id,
+        rl.ref_id,
+        rl.lead_name,
+        rl.contact_number,
+        rl.email,
+        rl.department,
+        rl.sub_category,
+        rl.notes,
+        rl.status,
+        rl.created_at,
+
+        -- ✅ DSA who created the lead (your DSA)
+        dsa.id      AS dsa_id,
+        dsa.name    AS dsa_name,
+        dsa.adv_id  AS dsa_adv_id,
+        dsa.mobile  AS dsa_mobile,
+
+        -- ✅ Referral RM (YOU)
+        ref_rm.id   AS referral_rm_id,
+        ref_rm.name AS referral_rm_name,
+
+        -- ✅ Assigned RM (OTHER RM who will work on it)
+        assigned_rm.id         AS assigned_rm_id,
+        assigned_rm.name       AS assigned_rm_name,
+        assigned_rm.department AS assigned_rm_department,
+        assigned_rm.sub_category AS assigned_rm_sub_category
+
+      FROM tbl_referral_leads rl
+
+      JOIN tbl_registeredusers dsa
+        ON dsa.id = rl.dsa_id
+
+      JOIN tbl_registeredusers ref_rm
+        ON ref_rm.id = rl.rm_id
+
+      JOIN tbl_registeredusers assigned_rm
+        ON assigned_rm.id = rl.assigned_rm_id
+
+      WHERE
+        rl.rm_id = $1
+        AND rl.assigned_rm_id IS NOT NULL
+        AND rl.assigned_rm_id <> rl.rm_id
+        AND rl.status = 'INCOMING'
+
+      ORDER BY rl.created_at DESC
+    `;
+
+    const { rows } = await pool.query(query, [rmId]);
+
+    return res.status(200).json({
+      success: true,
+      count: rows.length,
+      leads: rows,
+    });
+  } catch (error) {
+    console.error("Outgoing Referral Leads Error:", error);
     return res.status(500).json({
       success: false,
       message: "Internal server error",
@@ -68,7 +233,7 @@ export const getReferredDSAs = async (req, res) => {
     const userId = req.user.id;
     const role = req.user.role;
 
-    if (!["ADMIN", "RM"].includes(role)) {
+    if (!["RM"].includes(role)) {
       return res.status(403).json({
         success: false,
         message: "Access denied",
@@ -173,6 +338,64 @@ export const getRMProfile = async (req, res) => {
     });
   } catch (error) {
     console.error("Department Head Profile Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error.",
+    });
+  }
+};
+
+export const updateRMProfile = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    const userRole = req.user?.role;
+
+    if (!userRole || userRole !== "RM") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied.",
+      });
+    }
+
+    const { email, mobile, password } = req.body;
+
+    if (!email || !mobile) {
+      return res.status(400).json({
+        success: false,
+        message: "Email and Mobile are required.",
+      });
+    }
+
+    let hashedPassword = null;
+
+    if (password && password.trim() !== "") {
+      hashedPassword = await bcrypt.hash(password, 10);
+    }
+
+    const query = `
+      UPDATE tbl_registeredusers
+      SET 
+        email = $1,
+        mobile = $2,
+        ${hashedPassword ? "password = $3," : ""}
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = ${hashedPassword ? "$4" : "$3"}
+      RETURNING id, name, email, mobile, role;
+    `;
+
+    const params = hashedPassword
+      ? [email, mobile, hashedPassword, userId]
+      : [email, mobile, userId];
+
+    const { rows } = await pool.query(query, params);
+
+    return res.status(200).json({
+      success: true,
+      message: "Profile updated successfully.",
+      user: rows[0],
+    });
+  } catch (err) {
+    console.error("Update Admin Profile Error:", err);
     return res.status(500).json({
       success: false,
       message: "Internal server error.",

@@ -10,6 +10,8 @@ CREATE TABLE
         department VARCHAR(100) NOT NULL,
         sub_category VARCHAR(200) NOT NULL,
         notes TEXT,
-        status VARCHAR(30) DEFAULT 'New',
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        status VARCHAR(30) DEFAULT 'NEW',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        department_head_id INT REFERENCES tbl_registeredusers (id),
+        assigned_rm_id INT REFERENCES tbl_registeredusers (id),
     );

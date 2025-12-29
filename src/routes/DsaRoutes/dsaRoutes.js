@@ -6,6 +6,7 @@ import {
   getProfile,
   updateProfile,
   createReferralLead,
+  getAssignedRMForDSA,
 } from "../../controllers/DsaController/dsaController.js";
 
 import {
@@ -23,20 +24,12 @@ router.put("/profile", authenticateToken, requireDsa, updateProfile);
 router.get("/get-leads", authenticateToken, requireDsa, getLeads);
 
 // ✅ Support Ticket routes
-router.post(
-  "/support/ticket",
-  authenticateToken,
-  requireDsa,
-  createSupportTicket
-);
+router.post("/support/ticket", authenticateToken, requireDsa, createSupportTicket);
 router.get("/support/my-tickets", authenticateToken, requireDsa, getMyTickets);
 
 // ✅ Create Referral Lead
-router.post(
-  "/create-referral-lead",
-  authenticateToken,
-  requireDsa,
-  createReferralLead
-);
+router.post("/create-referral-lead", authenticateToken, requireDsa, createReferralLead);
+
+router.get("/get-assigned-rm", authenticateToken, requireDsa, getAssignedRMForDSA);
 
 export default router;

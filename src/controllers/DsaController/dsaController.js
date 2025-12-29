@@ -164,13 +164,13 @@ export const getLeads = async (req, res) => {
   }
 };
 
-// 🔹 CREATE REFERRAL LEADS
+// 🔹 CREATE REFERRAL LEAD (DSA ONLY)
 export const createReferralLead = async (req, res) => {
   try {
     const dsaId = req.user?.id;
-    const userRole = req.user?.role;
+    const role = req.user?.role;
 
-    if (!dsaId || userRole !== "DSA") {
+    if (!dsaId || role !== "DSA") {
       return res.status(403).json({
         success: false,
         message: "Only DSA can create referral leads",
@@ -186,61 +186,102 @@ export const createReferralLead = async (req, res) => {
       notes,
     } = req.body;
 
-    if (
-      !lead_name ||
-      !contact_number ||
-      !email ||
-      !department ||
-      !sub_category
-    ) {
+    if (!lead_name || !contact_number || !department || !sub_category) {
       return res.status(400).json({
         success: false,
         message: "Missing required fields",
       });
     }
 
-    // 1️⃣ Fetch DSA → RM mapping
+    // 1️⃣ Get DSA referral RM (if any)
     const dsaRes = await pool.query(
       `SELECT referred_by_rm FROM tbl_registeredusers WHERE id = $1`,
       [dsaId]
     );
 
-    // referred_by_rm = Lead Manager ID
-    const rmId = dsaRes.rows[0]?.referred_by_rm || null;
+    const referralRMId = dsaRes.rows[0]?.referred_by_rm || null;
 
-    if (!rmId) {
+    // 2️⃣ Auto-assign RM (PRIMARY FIX)
+    const rmRes = await pool.query(
+      `
+    SELECT id
+    FROM tbl_registeredusers
+    WHERE role = 'RM'
+      AND (
+        LOWER(department) = LOWER($1)
+        OR LOWER(department) = LOWER(TRIM(TRAILING 's' FROM $1))
+      )
+      AND LOWER(sub_category) LIKE '%' || LOWER($2) || '%'
+    ORDER BY id ASC
+    LIMIT 1
+  `,
+      [department, sub_category]
+    );
+
+    const assignedRMId = rmRes.rows[0]?.id || null;
+
+    if (!assignedRMId) {
       return res.status(400).json({
         success: false,
-        message: "DSA is not mapped to any RM",
+        message: "No RM available for selected department and category",
       });
     }
 
-    // 2️⃣ Always assign to original RM
-    // (Product mismatch handled by RM later)
+    // 3️⃣ Decide STATUS (🔥 IMPORTANT)
+    let status = "INCOMING";
+
+    if (referralRMId && referralRMId === assignedRMId) {
+      status = "MY_REFERRAL";
+    }
+
+    // 3️⃣ OPTIONAL: Find Department Head (NO FAILURE)
+    const deptHeadRes = await pool.query(
+      `
+      SELECT id
+      FROM tbl_registeredusers
+      WHERE role = 'DEPARTMENTHEAD'
+        AND department = $1
+      LIMIT 1
+      `,
+      [department]
+    );
+
+    const departmentHeadId = deptHeadRes.rows[0]?.id || null;
+
+    // 4️⃣ Insert Referral Lead
     await pool.query(
       `
       INSERT INTO tbl_referral_leads
       (
         dsa_id,
         rm_id,
-        department,
-        sub_category,
+        assigned_rm_id,
+        department_head_id,
         lead_name,
         contact_number,
         email,
-        notes
+        department,
+        sub_category,
+        notes,
+        status
       )
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+      VALUES
+      (
+        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11
+      )
       `,
       [
         dsaId,
-        rmId,
-        department,
-        sub_category,
+        referralRMId, // original RM (referral ownership)
+        assignedRMId, // working RM (execution)
+        departmentHeadId, // optional visibility
         lead_name,
         contact_number,
         email || null,
+        department,
+        sub_category,
         notes || null,
+        status,
       ]
     );
 
@@ -249,7 +290,62 @@ export const createReferralLead = async (req, res) => {
       message: "Referral lead created successfully",
     });
   } catch (error) {
-    console.error("Referral Lead Error:", error);
+    console.error("Create Referral Lead Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+// 🔹 GET ASSIGNED RM FOR DSA
+export const getAssignedRMForDSA = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const role = req.user.role;
+
+    // 🔐 Only DSA can access this
+    if (role !== "DSA") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied",
+      });
+    }
+
+    const query = `
+      SELECT
+        rm.name,
+        rm.mobile,
+        rm.city,
+        rm.department,
+        rm.sub_category
+      FROM tbl_registeredusers dsa
+      LEFT JOIN tbl_registeredusers rm
+        ON dsa.referred_by_rm = rm.id
+      WHERE dsa.id = $1
+        AND rm.role IN ('RM')
+      LIMIT 1;
+    `;
+
+    const { rows } = await pool.query(query, [userId]);
+
+    // 🟡 No RM assigned yet
+    if (rows.length === 0) {
+      return res.status(200).json({
+        success: true,
+        assigned: false,
+        rm: null,
+        message: "No RM assigned yet",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      assigned: true,
+      rm: rows[0],
+    });
+  } catch (error) {
+    console.error("Get Assigned RM Error:", error);
     return res.status(500).json({
       success: false,
       message: "Internal server error",

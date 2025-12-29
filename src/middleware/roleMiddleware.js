@@ -11,3 +11,12 @@ export const requireDsa = (req, res, next) => {
   }
   next();
 };
+
+export const requireDept = (req, res, next) => {
+  if (req.user.role !== "DEPARTMENTHEAD") {
+    return res
+      .status(403)
+      .json({ message: "Access denied. Department Head only." });
+  }
+  next();
+};

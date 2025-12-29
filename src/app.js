@@ -7,7 +7,7 @@ import contactRoutes from "./routes/contactRoutes.js";
 import dsaRoutes from "./routes/DsaRoutes/dsaRoutes.js";
 import adminRoutes from "./routes/AdminRoutes/adminRoutes.js";
 import rmRoutes from "./routes/RmRoutes/rmRoutes.js";
-
+import deptRoutes from "./routes/DeptRoutes/deptRoutes.js";
 const app = express();
 
 app.use(
@@ -38,6 +38,7 @@ app.use("/api/contact", contactRoutes);
 app.use("/api/dashboard", dsaRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/rm", rmRoutes);
+app.use("/api/department", deptRoutes);
 
 // ✅ Error handler
 app.use((err, req, res, next) => {
