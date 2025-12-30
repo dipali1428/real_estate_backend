@@ -49,6 +49,39 @@ export const getDSAList = async (req, res) => {
   }
 };
 
+// 🔹 GET DSA LIST
+export const getALLData = async (req, res) => {
+  const userRole = req.user?.role;
+
+  // 2. Security Check: Ensure role exists AND matches the required admin value
+  if (!userRole || userRole !== "ADMIN") {
+    return res.status(403).json({
+      success: false,
+      message: "Access denied.",
+    });
+  }
+
+  try {
+    const query = `
+      SELECT * FROM tbl_registeredusers ORDER BY id ASC;
+    `;
+
+    const { rows } = await pool.query(query);
+
+    return res.status(200).json({
+      success: true,
+      count: rows.length,
+      dsalist: rows,
+    });
+  } catch (err) {
+    console.error("Error fetching All Data list:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error.",
+    });
+  }
+};
+
 // 🔹 GET OTHER ROLE LIST
 export const getRoleList = async (req, res) => {
   const userRole = req.user?.role;

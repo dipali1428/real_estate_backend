@@ -4,6 +4,7 @@ import { requireAdmin } from "../../middleware/roleMiddleware.js";
 
 import {
   getDSAList,
+  getALLData,
   getRoleList,
   searchDSA,
   getContactUs,
@@ -32,6 +33,7 @@ router.put(
 );
 
 router.get("/dsalist", authenticateToken, requireAdmin, getDSAList);
+router.get("/getalldata", authenticateToken, requireAdmin, getALLData);
 router.get("/rolelist", authenticateToken, requireAdmin, getRoleList);
 router.put("/rolelist/:id", authenticateToken, requireAdmin, updateRoleUser);
 router.get("/dsalist/search", authenticateToken, requireAdmin, searchDSA);
