@@ -931,3 +931,27 @@ export const addRoleUser = async (req, res) => {
     });
   }
 };
+
+export const getCibilRequests = async (req, res) => {
+  try {
+    if (req.user.role !== "ADMIN") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied",
+      });
+    }
+    const query = `SELECT * FROM tbl_cibil_requests ORDER BY ID DESC`;
+    const { rows } = await pool.query(query);
+
+    return res.status(200).json({
+      success: true,
+      cibil: rows,
+    });
+  } catch (error) {
+    console.error("Get RM List Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};

@@ -20,7 +20,11 @@ import {
   getRMList,
   assignDSAToRM,
   addRoleUser,
+  getCibilRequests,
 } from "../../controllers/AdminController/adminController.js";
+
+import { uploadCSV } from "../../middleware/uploadCSVMiddleware.js";
+import { uploadCSVToDB } from "../../controllers/AdminController/uploadCSV.js";
 
 const router = express.Router();
 
@@ -67,4 +71,10 @@ router.put("/assign-dsa-to-rm", authenticateToken, requireAdmin, assignDSAToRM);
 
 // ✅ Add New User with Role (Admin Only)
 router.post("/add-role-user", authenticateToken, requireAdmin, addRoleUser);
+
+// ✅ Upload Users via CSV (Admin Only)
+router.post("/upload-users-csv", authenticateToken, uploadCSV.single('file'), uploadCSVToDB);
+
+// ✅ Get CIBIL Requests
+router.get("/get-cibil-request", authenticateToken, requireAdmin, getCibilRequests);
 export default router;
