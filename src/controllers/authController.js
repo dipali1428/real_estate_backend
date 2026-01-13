@@ -30,7 +30,6 @@ export const registerPartner = async (req, res) => {
       !name ||
       !email ||
       !mobile ||
-      !pan ||
       !city ||
       !head ||
       !category ||
