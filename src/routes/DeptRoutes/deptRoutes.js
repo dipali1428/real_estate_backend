@@ -7,6 +7,7 @@ import {
   updateDepartmentProfile,
   getRMList,
   getDepartmentHeadReferralLeads,
+  getDepartmentHeadCustomerDetailLeads,
 } from "../../controllers/DepartmentController/deptController.js";
 
 const router = express.Router();
@@ -16,4 +17,6 @@ router.put("/update-profile", authenticateToken, requireDept, updateDepartmentPr
 router.get("/getrm", authenticateToken, requireDept, getRMList);
 
 router.get("/getdeptLeads", authenticateToken, requireDept, getDepartmentHeadReferralLeads);
+
+router.get("/getcustomer-detail-lead", authenticateToken, requireDept, getDepartmentHeadCustomerDetailLeads);
 export default router;

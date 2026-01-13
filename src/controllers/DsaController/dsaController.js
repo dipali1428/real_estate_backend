@@ -1,5 +1,8 @@
 import pool from "../../config/db.js";
+import { getFinancialYear } from "../../utils/generateFinancialYear.js";
+import { getSubCategoryPrefix } from "../../utils/generateFinancialYear.js";
 import bcrypt from "bcrypt";
+// import { s3 } from "../../config/s3.js";
 
 // 🔹 GET PROFILE
 export const getProfile = async (req, res) => {
@@ -124,7 +127,7 @@ export const updateProfile = async (req, res) => {
 };
 
 // 🔹 GET SUBMITTED REFERRAL LEADS (DSA ONLY)
-export const getLeads = async (req, res) => {
+export const getReferralLeads = async (req, res) => {
   try {
     const userId = req.user?.id;
 
@@ -297,6 +300,432 @@ export const createReferralLead = async (req, res) => {
       message: "Internal server error",
     });
   }
+};
+
+// 🔹 CREATE DETAIL LEAD
+export const createDetailLead = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    const role = req.user?.role;
+
+    const {
+      department,
+      product_type,
+      sub_category,
+      client,
+      meta = {},
+      form_data,
+    } = req.body;
+
+    // 🔴 MINIMAL VALIDATION (DO NOT OVERVALIDATE)
+    if (
+      !department ||
+      !product_type ||
+      !sub_category ||
+      !client?.name ||
+      !client?.mobile ||
+      !form_data
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid payload structure",
+      });
+    }
+
+    // 1️⃣ Referral RM (DSA only)
+    let referralRMId = null;
+    if (role === "DSA") {
+      const dsaRes = await pool.query(
+        `SELECT referred_by_rm FROM tbl_registeredusers WHERE id = $1`,
+        [userId]
+      );
+      referralRMId = dsaRes.rows[0]?.referred_by_rm || null;
+    }
+
+    // 2️⃣ Assign RM
+    const rmRes = await pool.query(
+      `
+      SELECT id
+      FROM tbl_registeredusers
+      WHERE role = 'RM'
+        AND (
+        LOWER(department) = LOWER($1)
+        OR LOWER(department) = LOWER(TRIM(TRAILING 's' FROM $1))
+      )
+        AND LOWER(sub_category) LIKE '%' || LOWER($2) || '%'
+      ORDER BY id ASC
+      LIMIT 1
+      `,
+      [department, sub_category]
+    );
+
+    const assignedRMId = rmRes.rows[0]?.id;
+    if (!assignedRMId) {
+      return res.status(400).json({
+        success: false,
+        message: "No RM available",
+      });
+    }
+
+    // 3️⃣ Status
+    let status = "INCOMING_LEAD";
+    if (referralRMId && referralRMId === assignedRMId) {
+      status = "MY_DETAIL_LEAD";
+    }
+
+    // 4️⃣ Department Head
+    const deptHeadRes = await pool.query(
+      `
+      SELECT id
+      FROM tbl_registeredusers
+      WHERE role = 'DEPARTMENTHEAD'
+        AND department = $1
+      LIMIT 1
+      `,
+      [department]
+    );
+
+    const departmentHeadId = deptHeadRes.rows[0]?.id || null;
+
+    // 5️⃣ Generate Lead ID
+    const fy = getFinancialYear();
+    const prefix = getSubCategoryPrefix(sub_category);
+    const likePattern = `${prefix}/${fy}/%`;
+
+    const seqRes = await pool.query(
+      `
+      SELECT COUNT(*) + 1 AS seq
+      FROM tbl_detail_leads
+      WHERE sub_category = $1 
+        AND detail_lead_id LIKE $2
+      `,
+      [sub_category, likePattern]
+    );
+
+    const seq = String(seqRes.rows[0].seq).padStart(4, "0");
+    const detailLeadId = `${prefix}/${fy}/${seq}`;
+
+    // 6️⃣ INSERT (RAW DATA STORED AS-IS)
+    const leadInsert = await pool.query(
+      `INSERT INTO tbl_detail_leads(
+    detail_lead_id,
+    dsa_id,
+    rm_id,
+    assigned_rm_id,
+    department_head_id,
+    department,
+    product_type,
+    sub_category,
+    lead_name,
+    contact_number,
+    email,
+    status,
+    is_self_login,
+    form_data)
+  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+  RETURNING id`,
+      [
+        detailLeadId,
+        role === "DSA" ? userId : null,
+        referralRMId,
+        assignedRMId,
+        departmentHeadId,
+        department,
+        product_type,
+        sub_category,
+        client.name,
+        client.mobile,
+        client.email || null,
+        status,
+        meta.is_self_login ?? false,
+        form_data,
+      ]
+    );
+    const leadDbId = leadInsert.rows[0]?.id;
+
+    if (!leadDbId) {
+      throw new Error("Lead insert failed: leadDbId is null");
+    }
+
+    const rulesRes = await pool.query(
+      `
+    SELECT
+      r.document_key,
+      r.document_label,
+      r.is_mandatory
+    FROM tbl_detail_lead_document_rules r
+    WHERE LOWER(r.department) = LOWER($1)
+      AND LOWER(r.product_type) = LOWER($2)
+      AND LOWER(r.sub_category) = LOWER($3)
+      AND NOT EXISTS (
+       SELECT 1
+        FROM jsonb_each(r.conditions) c
+        WHERE NOT (
+          $4::jsonb -> c.key ?| ARRAY (
+            SELECT jsonb_array_elements_text(c.value)
+          )
+        )
+      )
+    `,
+      [department, product_type, sub_category, form_data]
+    );
+
+    for (const r of rulesRes.rows) {
+      await pool.query(
+        `INSERT INTO tbl_detail_lead_required_documents
+        (detail_lead_db_id, document_key, document_label, is_mandatory)
+        VALUES ($1,$2,$3,$4)
+        ON CONFLICT (detail_lead_db_id, document_key) DO NOTHING`,
+        [leadDbId, r.document_key, r.document_label, r.is_mandatory]
+      );
+    }
+
+    return res.status(201).json({
+      success: true,
+      detail_lead_id: detailLeadId,
+    });
+  } catch (err) {
+    console.error("Create Detail Lead Error:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+// 🔹 GET DETAIL LEADS
+export const getDetailLeads = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(401).json({ message: "Unauthorized. User not found." });
+    }
+
+    const query = `
+      SELECT
+        dl.id,
+        dl.detail_lead_id,
+        dl.lead_name,
+        dl.contact_number,
+        dl.email,
+        dl.is_self_login,
+        dl.form_data,
+        dl.department,
+        dl.sub_category,
+        dl.created_at
+      FROM tbl_detail_leads  dl
+      WHERE dl.dsa_id = $1
+      ORDER BY dl.created_at DESC
+    `;
+
+    const { rows } = await pool.query(query, [userId]);
+
+    return res.status(200).json({
+      success: true,
+      count: rows.length,
+      data: rows,
+    });
+  } catch (error) {
+    console.error("Error fetching referral leads:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Server error while fetching referral leads",
+    });
+  }
+};
+
+// 🔹 GET CLIENT DETAILS FROM REFERRAL + DETAIL LEADS (DSA)
+export const getClientDetails = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Unauthorized. User not found.",
+      });
+    }
+
+    const query = `
+      SELECT
+        'REFERRAL LEAD' AS source,
+        rl.ref_id AS lead_id,
+        rl.lead_name,
+        rl.contact_number,
+        rl.email,
+        rl.department,
+        rl.sub_category,
+        rl.created_at
+      FROM tbl_referral_leads rl
+      WHERE rl.dsa_id = $1
+
+      UNION ALL
+
+      SELECT
+        'DETAIL LEAD' AS source,
+        dl.detail_lead_id AS lead_id,
+        dl.lead_name,
+        dl.contact_number,
+        dl.email,
+        dl.department,
+        dl.sub_category,
+        dl.created_at
+      FROM tbl_detail_leads dl
+      WHERE dl.dsa_id = $1
+
+      ORDER BY created_at DESC
+    `;
+
+    const { rows } = await pool.query(query, [userId]);
+
+    return res.status(200).json({
+      success: true,
+      count: rows.length,
+      data: rows,
+    });
+  } catch (error) {
+    console.error("Error fetching client details:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Server error while fetching client details",
+    });
+  }
+};
+
+// 🔹 Upload Document API DSA
+// export const uploadDetailLeadDocument = async (req, res) => {
+//   try {
+//     const userId = req.user.id;
+//     const leadDbId = req.params.leadId;
+//     const { document_key } = req.body;
+
+//     if (!req.file || !document_key) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "File or document_key missing",
+//       });
+//     }
+
+//     // 🔹 Get lead info
+//     const leadRes = await pool.query(
+//       `SELECT department FROM tbl_detail_leads WHERE id = $1`,
+//       [leadDbId]
+//     );
+
+//     if (!leadRes.rows.length) {
+//       return res
+//         .status(404)
+//         .json({ success: false, message: "Lead not found" });
+//     }
+
+//     const department = leadRes.rows[0].department;
+
+//     // 🔹 Upload to S3 (compressed)
+//     const { s3Key, s3Url } = await compressAndUploadToS3(req.file, {
+//       userId,
+//       leadId: leadDbId,
+//       department,
+//       document_key,
+//     });
+
+//     // 🔹 Save document
+//     await pool.query(
+//       `
+//       INSERT INTO tbl_detail_lead_documents
+//       (detail_lead_id, document_key, file_url)
+//       VALUES ($1,$2,$3)
+//       `,
+//       [leadDbId, document_key, s3Key]
+//     );
+
+//     // 🔹 Mark as uploaded
+//     await pool.query(
+//       `
+//       UPDATE tbl_detail_lead_required_documents
+//       SET uploaded = true
+//       WHERE detail_lead_db_id = $1 AND document_key = $2
+//       `,
+//       [leadDbId, document_key]
+//     );
+
+//     return res.json({
+//       success: true,
+//       message: "Document uploaded successfully",
+//     });
+//   } catch (err) {
+//     console.error("Upload Document Error:", err);
+//     return res.status(500).json({
+//       success: false,
+//       message: "Internal server error",
+//     });
+//   }
+// };
+
+// export const getSignedUrl = async (req, res) => {
+//   try {
+//     const { documentId } = req.params;
+
+//     // 1️⃣ Get S3 key from DB
+//     const docRes = await pool.query(
+//       `
+//       SELECT file_url
+//       FROM tbl_detail_lead_documents
+//       WHERE id = $1
+//       `,
+//       [documentId]
+//     );
+
+//     if (!docRes.rows.length) {
+//       return res.status(404).json({
+//         success: false,
+//         message: "Document not found",
+//       });
+//     }
+
+//     const s3Key = docRes.rows[0].file_url;
+
+//     // 2️⃣ Generate signed URL
+//     const url = s3.getSignedUrl("getObject", {
+//       Bucket: process.env.S3_BUCKET_NAME,
+//       Key: s3Key,
+//       Expires: 300, // 5 minutes
+//     });
+
+//     return res.json({
+//       success: true,
+//       url,
+//     });
+//   } catch (err) {
+//     console.error("Signed URL Error:", err);
+//     return res.status(500).json({
+//       success: false,
+//       message: "Failed to generate download link",
+//     });
+//   }
+// };
+
+//🔹 Fetch Pending & Uploaded Documents API
+export const getAllDocuments = async (req, res) => {
+  const leadDbId = req.params.leadId;
+
+  const pending = await pool.query(
+    `SELECT document_key, document_label FROM tbl_detail_lead_required_documents
+     WHERE detail_lead_db_id = $1 AND uploaded = false`,
+    [leadDbId]
+  );
+
+  const uploaded = await pool.query(
+    `SELECT document_key, document_label, file_url, uploaded_at
+     FROM tbl_detail_lead_documents WHERE detail_lead_id = $1`,
+    [leadDbId]
+  );
+
+  res.json({
+    success: true,
+    pending: pending.rows,
+    uploaded: uploaded.rows,
+  });
 };
 
 // 🔹 GET ASSIGNED RM FOR DSA

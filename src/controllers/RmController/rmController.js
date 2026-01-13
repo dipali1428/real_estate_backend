@@ -149,6 +149,88 @@ export const getIncomingAssignedLeads = async (req, res) => {
   }
 };
 
+// 🔹 GET CUSTOMER DETAIL LEADS ASSIGNED TO RM (RM ONLY)
+export const getIncomingCustomerDetailLeads = async (req, res) => {
+  try {
+    const rmId = req.user?.id;
+    const role = req.user?.role;
+
+    if (!rmId || role !== "RM") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied",
+      });
+    }
+
+    /* 1️⃣ GET RM DEPARTMENT */
+    const rmResult = await pool.query(
+      `
+      SELECT department
+      FROM tbl_registeredusers
+      WHERE id = $1 AND role = 'RM'
+      LIMIT 1
+      `,
+      [rmId]
+    );
+
+    if (rmResult.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "RM profile not found",
+      });
+    }
+
+    const { department } = rmResult.rows[0];
+
+    /* 2️⃣ FETCH CUSTOMER LEADS ASSIGNED TO RM */
+    const query = `
+      SELECT
+        cl.id,
+        cl.customer_detail_lead_id,
+        cl.lead_name,
+        cl.contact_number,
+        cl.email,
+        cl.department,
+        cl.product_type,
+        cl.sub_category,
+        cl.status,
+        cl.created_at,
+
+        -- 🔹 CUSTOMER INFO
+        c.id     AS customer_id,
+        c.name   AS customer_name,
+        c.mobile AS customer_mobile,
+        c.email  AS customer_email
+
+      FROM tbl_customer_detail_leads cl
+
+      JOIN tbl_customers c
+        ON c.id = cl.customer_id
+
+      WHERE
+        cl.rm_id = $1
+        AND cl.status = 'INCOMING_LEAD'
+        AND LOWER(TRIM(cl.department)) = LOWER(TRIM($2))
+
+      ORDER BY cl.created_at DESC
+    `;
+
+    const { rows } = await pool.query(query, [rmId, department]);
+
+    return res.status(200).json({
+      success: true,
+      count: rows.length,
+      leads: rows,
+    });
+  } catch (error) {
+    console.error("Incoming Customer Detail Leads Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
 // 🔹 GET OUTGOING REFERRAL LEADS (RM ONLY): DSAs referred by THIS RM created a lead, but it got assigned to ANOTHER RM
 export const getOutgoingReferralLeads = async (req, res) => {
   try {
@@ -399,6 +481,70 @@ export const updateRMProfile = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Internal server error.",
+    });
+  }
+};
+
+// 🔹 FETCH CUSTOMER DETAIL LEAD DOCUMENTS (PENDING & UPLOADED)
+export const getCustomerDetailLeadDocuments = async (req, res) => {
+  try {
+    const leadDbId = req.params.leadId;
+    const role = req.user.role;
+
+    if (!["RM","DEPARTMENTHEAD"].includes(role)) {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied",
+      });
+    }
+
+    if (!leadDbId) {
+      return res.status(400).json({
+        success: false,
+        message: "Lead ID is required",
+      });
+    }
+
+    /* 1️⃣ PENDING DOCUMENTS */
+    const pending = await pool.query(
+      `
+      SELECT
+        document_key,
+        document_label,
+        is_mandatory
+      FROM tbl_customer_detail_lead_required_documents
+      WHERE customer_detail_lead_db_id = $1
+        AND uploaded = false
+      ORDER BY created_at ASC
+      `,
+      [leadDbId]
+    );
+
+    /* 2️⃣ UPLOADED DOCUMENTS */
+    const uploaded = await pool.query(
+      `
+      SELECT
+        document_key,
+        document_label,
+        file_url,
+        uploaded_at
+      FROM tbl_customer_detail_lead_documents
+      WHERE customer_detail_lead_id = $1
+      ORDER BY uploaded_at DESC
+      `,
+      [leadDbId]
+    );
+
+    return res.status(200).json({
+      success: true,
+      pending: pending.rows,
+      uploaded: uploaded.rows,
+    });
+  } catch (error) {
+    console.error("Get Customer Documents Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
     });
   }
 };

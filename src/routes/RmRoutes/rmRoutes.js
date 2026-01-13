@@ -7,6 +7,8 @@ import {
   getReferredDSAs,
   getRMProfile,
   updateRMProfile,
+  getIncomingCustomerDetailLeads,
+  getCustomerDetailLeadDocuments,
 } from "../../controllers/RmController/rmController.js";
 
 const router = express.Router();
@@ -16,4 +18,6 @@ router.get("/get-outgoing-assigned-lead", authenticateToken, getOutgoingReferral
 router.get("/get-mydsa", authenticateToken, getReferredDSAs);
 router.get("/get-rm-profile", authenticateToken, getRMProfile);
 router.put("/update-profile", authenticateToken, updateRMProfile);
+router.get("/customer-detail-leads",authenticateToken,getIncomingCustomerDetailLeads);
+router.get("/customer-detail-lead-documents/:leadId",authenticateToken,getCustomerDetailLeadDocuments);
 export default router;
