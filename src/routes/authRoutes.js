@@ -1,5 +1,7 @@
 import express from "express";
 import {
+  sendRegisterOtp,
+  verifyRegisterOtp,
   registerPartner,
   loginPartner,
   sendLoginOtp,
@@ -10,6 +12,8 @@ import {
 
 const router = express.Router();
 
+router.post("/register/send-otp", sendRegisterOtp);
+router.post("/register/verify-otp", verifyRegisterOtp);
 router.post("/register", registerPartner);
 router.post("/login", loginPartner);
 

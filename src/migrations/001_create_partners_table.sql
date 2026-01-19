@@ -18,3 +18,9 @@ CREATE TABLE
     referral_code VARCHAR(20) UNIQUE,
     referred_by_rm INT REFERENCES tbl_registeredusers (id) ON DELETE SET NULL,
   );
+
+  ALTER TABLE tbl_registeredusers
+  ALTER COLUMN pan DROP NOT NULL,
+  ALTER COLUMN city DROP NOT NULL,
+  ALTER COLUMN head DROP NOT NULL,
+  ALTER COLUMN category DROP NOT NULL;

@@ -9,6 +9,127 @@ import axios from "axios";
 dotenv.config();
 const resend = new Resend(process.env.RESEND_API_KEY);
 
+// 🔹 SEND REGISTER OTP
+export const sendRegisterOtp = async (req, res) => {
+  try {
+    const { mobile, email } = req.body;
+
+    if (!mobile) return res.status(400).json({ message: "Mobile is required" });
+    if (!/^[6-9]\d{9}$/.test(mobile))
+      return res.status(400).json({ message: "Invalid mobile number" });
+
+    // (Optional) validate email format if you pass it here
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email))
+      return res.status(400).json({ message: "Invalid email" });
+
+    // Ensure mobile not already registered
+    const mobileCheck = await pool.query(
+      `SELECT id FROM tbl_registeredusers WHERE mobile = $1 LIMIT 1`,
+      [mobile]
+    );
+    if (mobileCheck.rows.length > 0) {
+      return res.status(400).json({ message: "This mobile number is already in use. Try registering with a different number." });
+    }
+
+    // Ensure email not already registered (if provided)
+    if (email) {
+      const emailCheck = await pool.query(
+        `SELECT id FROM tbl_registeredusers WHERE email = $1 LIMIT 1`,
+        [email.trim().toLowerCase()]
+      );
+      if (emailCheck.rows.length > 0) {
+        return res.status(400).json({ message: "This email is already associated with an existing account. Try using another email." });
+      }
+    }
+
+    // Send OTP via UDO
+    const response = await axios.post(
+      process.env.UDO_VERIFY_URL,
+      {
+        configId: process.env.UDO_CONFIG_ID,
+        to: `91${mobile}`,
+      },
+      {
+        headers: {
+          apikey: process.env.UDO_API_KEY,
+          "Content-Type": "application/json",
+        },
+      }
+    );
+
+    const { verifyId } = response.data;
+
+    // store verifyId for 2 minutes (tune as needed)
+    otpStore.set(mobile, {
+      verifyId,
+      expiresAt: Date.now() + 2 * 60 * 1000,
+      purpose: "register",
+    });
+
+    return res.json({ message: "OTP sent successfully" });
+  } catch (err) {
+    console.error("sendRegisterOtp error:", err);
+    return res.status(500).json({ message: "Failed to send OTP" });
+  }
+};
+
+// 🔹 VERIFY REGISTER OTP  (returns registerToken)
+export const verifyRegisterOtp = async (req, res) => {
+  try {
+    const { mobile, otp, email } = req.body;
+
+    if (!mobile || !otp)
+      return res.status(400).json({ message: "Mobile and OTP are required" });
+
+    const record = otpStore.get(mobile);
+    if (!record || record.purpose !== "register" || Date.now() > record.expiresAt) {
+      otpStore.delete(mobile);
+      return res.status(400).json({ message: "OTP expired or invalid" });
+    }
+
+    // Validate OTP with UDO
+    const response = await axios.post(
+      process.env.UDO_VALIDATE_URL,
+      {
+        verifyId: record.verifyId,
+        otp,
+      },
+      {
+        headers: {
+          apikey: process.env.UDO_API_KEY,
+          "Content-Type": "application/json",
+        },
+      }
+    );
+
+    if (response.data?.error) {
+      return res.status(400).json({ message: "Invalid OTP" });
+    }
+
+    // OTP valid → remove from store
+    otpStore.delete(mobile);
+
+    // Issue short-lived token to allow register call
+    const registerToken = jwt.sign(
+      {
+        purpose: "register",
+        mobile,
+        email: email ? email.trim().toLowerCase() : undefined,
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: "10m" }
+    );
+
+    return res.status(200).json({
+      message: "OTP verified",
+      registerToken,
+    });
+  } catch (err) {
+    console.error("verifyRegisterOtp error:", err);
+    return res.status(500).json({ message: "OTP verification failed" });
+  }
+};
+
 // 🔹 REGISTER PARTNER
 export const registerPartner = async (req, res) => {
   try {
@@ -16,55 +137,56 @@ export const registerPartner = async (req, res) => {
       name,
       email,
       mobile,
-      pan,
-      city,
-      head,
-      category,
       password,
       confirm_password,
       rm_referral,
+      registerToken, // ✅ must come from verify OTP API
     } = req.body;
 
-    // Validation
-    if (
-      !name ||
-      !email ||
-      !mobile ||
-      !city ||
-      !head ||
-      !category ||
-      !password
-    )
-      return res.status(400).json({ message: "All fields are required." });
+   // Basic validation
+   if (!name || !email || !mobile || !password || !confirm_password)
+    return res.status(400).json({ message: "All fields are required." });
 
     if (password !== confirm_password)
       return res.status(400).json({ message: "Passwords do not match." });
 
-    // Check Email / Mobile /Pan
+     // ✅ Validate registerToken (OTP verified)
+    if (!registerToken)
+      return res.status(401).json({ message: "OTP verification required." });
+
+    let decoded;
+    try {
+      decoded = jwt.verify(registerToken, process.env.JWT_SECRET);
+    } catch {
+      return res.status(401).json({ message: "OTP session expired. Verify OTP again." });
+    }
+    if (decoded.purpose !== "register")
+      return res.status(401).json({ message: "Invalid OTP token." });
+
+    // Must match mobile/email used during OTP verify (email optional, but if present must match)
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (decoded.mobile !== mobile)
+      return res.status(401).json({ message: "Mobile mismatch. Verify OTP again." });
+
+    if (decoded.email && decoded.email !== normalizedEmail)
+      return res.status(401).json({ message: "Email mismatch. Verify OTP again." });
+
+    // Check Email / Mobile not already registered
     const emailCheck = await pool.query(
-      `SELECT id FROM tbl_registeredusers WHERE email = $1`,
-      [email]
+      `SELECT id FROM tbl_registeredusers WHERE email = $1 LIMIT 1`,
+      [normalizedEmail]
     );
     if (emailCheck.rows.length > 0)
       return res.status(400).json({ message: "Email already registered." });
 
     const mobileCheck = await pool.query(
-      `SELECT id FROM tbl_registeredusers WHERE mobile = $1`,
+      `SELECT id FROM tbl_registeredusers WHERE mobile = $1 LIMIT 1`,
       [mobile]
     );
     if (mobileCheck.rows.length > 0)
-      return res
-        .status(400)
-        .json({ message: "Mobile number already registered." });
+      return res.status(400).json({ message: "Mobile number already registered." });
 
-    const panCheck = await pool.query(
-      `SELECT id FROM tbl_registeredusers WHERE pan = $1`,
-      [pan]
-    );
-    if (panCheck.rows.length > 0)
-      return res
-        .status(400)
-        .json({ message: "PAN number already registered." });
 
     // 3️⃣ Resolve RM from referral code (OPTIONAL)
     let referredByRM = null;
@@ -94,18 +216,15 @@ export const registerPartner = async (req, res) => {
 
     // ✅ No adv_id in query — PostgreSQL trigger handles it
     const insertQuery = `
-      INSERT INTO tbl_registeredusers (name, email, mobile, pan, city, head, category, password, referred_by_rm)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      INSERT INTO tbl_registeredusers (name, email, mobile, password, referred_by_rm)
+      VALUES ($1, $2, $3, $4, $5)
       RETURNING id, adv_id, name, email, mobile;
     `;
+
     const { rows } = await pool.query(insertQuery, [
       name,
-      email,
+      normalizedEmail,
       mobile,
-      pan,
-      city,
-      head,
-      category,
       hashedPassword,
       referredByRM,
     ]);
@@ -116,7 +235,7 @@ export const registerPartner = async (req, res) => {
     try {
       await resend.emails.send({
         from: "Infinity Arthvishva <no-reply@infinityarthvishva.com>",
-        to: email,
+        to: normalizedEmail,
         subject: "Welcome to Infinity Arthvishva!",
         html: `
        <div style="font-family: Arial, sans-serif; background-color: #f9f9f9; padding: 5px;">
@@ -140,8 +259,8 @@ export const registerPartner = async (req, res) => {
 
           <div style="margin-top: 15px; font-size: 15px;">
             <p><b>Advisory Code:</b> ${user.adv_id}</p>
-            <p><b>Username:</b> ${email}</p>
-            <p><b>Password:</b> ${password}</p>
+            <p><b>Username:</b> ${normalizedEmail}</p>
+            <p><b>Password:</b> ${confirm_password}</p>
           </div>
 
           <p style="margin-top: 20px; font-size: 15px;">
