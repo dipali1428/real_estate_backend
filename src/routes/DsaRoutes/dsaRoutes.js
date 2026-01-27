@@ -9,12 +9,13 @@ import {
   createReferralLead,
   createDetailLead,
   getAssignedRMForDSA,
-  // uploadDetailLeadDocument,
+  uploadDetailLeadDocument,
   getAllDocuments,
   getClientDetails,
-  // getSignedUrl,
+  getSignedUrl,
+  verifyPanAndUpdateProfile,
 } from "../../controllers/DsaController/dsaController.js";
-// import { uploadAndCompress } from "../../middleware/uploadAndCompress.js";
+import { uploadAndCompress } from "../../middleware/uploadAndCompress.js";
 import {
   createSupportTicket,
   getMyTickets,
@@ -40,10 +41,11 @@ router.post("/create-referral-lead", authenticateToken, requireDsa, createReferr
 // ✅ Create Detail Lead
 router.post("/create-detail-lead", authenticateToken, requireDsa, createDetailLead);
 router.get("/detail-lead/:leadId/all-documents", authenticateToken, requireDsa, getAllDocuments);
-// router.post("/detail-leads/:leadId/documents", authenticateToken, uploadAndCompress, uploadDetailLeadDocument);
-// router.get("/detail-lead-documents/:documentId/download",authenticateToken,getSignedUrl);
+router.post("/detail-leads/:leadId/documents", authenticateToken, uploadAndCompress, uploadDetailLeadDocument);
+router.get("/detail-lead-documents/:documentId/signed-url",authenticateToken,getSignedUrl);
 router.get("/all-client-detail", authenticateToken, requireDsa, getClientDetails)
 
 router.get("/get-assigned-rm", authenticateToken, requireDsa, getAssignedRMForDSA);
 
+router.post("/verify-pan",authenticateToken,requireDsa,verifyPanAndUpdateProfile);
 export default router;

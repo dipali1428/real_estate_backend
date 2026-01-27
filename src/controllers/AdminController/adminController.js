@@ -842,7 +842,6 @@ export const addRoleUser = async (req, res) => {
       role,
       department,
       sub_category,
-      referral_code,
     } = req.body;
 
     if (
@@ -857,8 +856,7 @@ export const addRoleUser = async (req, res) => {
       !password ||
       !role ||
       !department ||
-      !sub_category ||
-      !referral_code
+      !sub_category 
     ) {
       return res.status(400).json({
         success: false,
@@ -882,11 +880,10 @@ export const addRoleUser = async (req, res) => {
         password,
         role,
         department,
-        sub_category,
-        referral_code
+        sub_category
       )
       VALUES (
-        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13
+        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12
       )
       RETURNING
         id,
@@ -913,7 +910,6 @@ export const addRoleUser = async (req, res) => {
       role,
       department,
       sub_category,
-      referral_code,
     ];
 
     const { rows } = await pool.query(query, values);

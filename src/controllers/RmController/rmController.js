@@ -149,6 +149,84 @@ export const getIncomingAssignedLeads = async (req, res) => {
   }
 };
 
+// 🔹 GET OUTGOING REFERRAL LEADS (RM ONLY): DSAs referred by THIS RM created a lead, but it got assigned to ANOTHER RM
+export const getOutgoingReferralLeads = async (req, res) => {
+  try {
+    const rmId = req.user?.id;
+    const role = req.user?.role;
+
+    if (!rmId || role !== "RM") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied",
+      });
+    }
+
+    const query = `
+      SELECT
+        rl.id,
+        rl.ref_id,
+        rl.lead_name,
+        rl.contact_number,
+        rl.email,
+        rl.department,
+        rl.sub_category,
+        rl.notes,
+        rl.status,
+        rl.created_at,
+
+        -- ✅ DSA who created the lead (your DSA)
+        dsa.id      AS dsa_id,
+        dsa.name    AS dsa_name,
+        dsa.adv_id  AS dsa_adv_id,
+        dsa.mobile  AS dsa_mobile,
+
+        -- ✅ Referral RM (YOU)
+        ref_rm.id   AS referral_rm_id,
+        ref_rm.name AS referral_rm_name,
+
+        -- ✅ Assigned RM (OTHER RM who will work on it)
+        assigned_rm.id         AS assigned_rm_id,
+        assigned_rm.name       AS assigned_rm_name,
+        assigned_rm.department AS assigned_rm_department,
+        assigned_rm.sub_category AS assigned_rm_sub_category
+
+      FROM tbl_referral_leads rl
+
+      JOIN tbl_registeredusers dsa
+        ON dsa.id = rl.dsa_id
+
+      JOIN tbl_registeredusers ref_rm
+        ON ref_rm.id = rl.rm_id
+
+      JOIN tbl_registeredusers assigned_rm
+        ON assigned_rm.id = rl.assigned_rm_id
+
+      WHERE
+        rl.rm_id = $1
+        AND rl.assigned_rm_id IS NOT NULL
+        AND rl.assigned_rm_id <> rl.rm_id
+        AND rl.status = 'INCOMING'
+
+      ORDER BY rl.created_at DESC
+    `;
+
+    const { rows } = await pool.query(query, [rmId]);
+
+    return res.status(200).json({
+      success: true,
+      count: rows.length,
+      leads: rows,
+    });
+  } catch (error) {
+    console.error("Outgoing Referral Leads Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
 // 🔹 GET CUSTOMER DETAIL LEADS ASSIGNED TO RM (RM ONLY)
 export const getIncomingCustomerDetailLeads = async (req, res) => {
   try {
@@ -231,8 +309,302 @@ export const getIncomingCustomerDetailLeads = async (req, res) => {
   }
 };
 
-// 🔹 GET OUTGOING REFERRAL LEADS (RM ONLY): DSAs referred by THIS RM created a lead, but it got assigned to ANOTHER RM
-export const getOutgoingReferralLeads = async (req, res) => {
+// 🔹 GET MY DETAIL LEADS (RM ONLY)
+export const getMyDetailLeads = async (req, res) => {
+  try {
+    const rmId = req.user?.id;
+    if (!rmId) {
+      return res.status(403).json({ success: false, message: "Access denied" });
+    }
+
+    const query = `
+      SELECT
+        dl.id,
+        dl.detail_lead_id,
+        dl.lead_name,
+        dl.contact_number,
+        dl.email,
+        dl.department,
+        dl.sub_category,
+        dl.product_type,
+        dl.lead_status,
+        dl.rm_acceptance_status,
+        dl.rm_action_deadline,
+        dl.is_self_login,
+        dl.created_at,
+
+        -- FORM DATA
+        dl.form_data,
+
+        -- DSA DETAILS
+        dsa.id     AS dsa_id,
+        dsa.name   AS dsa_name,
+        dsa.mobile AS dsa_mobile,
+
+        -- RM (SELF)
+        arm.id     AS rm_id,
+        arm.name   AS rm_name,
+
+        -- 📄 PENDING DOCUMENTS
+        (
+          SELECT COALESCE(
+            json_agg(
+              json_build_object(
+                'document_key', rd.document_key,
+                'document_label', rd.document_label,
+                'is_mandatory', rd.is_mandatory
+              )
+            ),
+            '[]'::json
+          )
+          FROM tbl_detail_lead_required_documents rd
+          WHERE rd.detail_lead_db_id = dl.id
+            AND rd.uploaded = false
+        ) AS pending_documents,
+
+        -- 📄 UPLOADED DOCUMENTS
+        (
+          SELECT COALESCE(
+            json_agg(
+              json_build_object(
+                'document_key', d.document_key,
+                'document_label', d.document_label,
+                'file_url', d.file_url,
+                'uploaded_at', d.uploaded_at
+              )
+            ),
+            '[]'::json
+          )
+          FROM tbl_detail_lead_documents d
+          WHERE d.detail_lead_id = dl.id
+        ) AS uploaded_documents
+
+      FROM tbl_detail_leads dl
+      LEFT JOIN tbl_registeredusers dsa ON dsa.id = dl.dsa_id
+      LEFT JOIN tbl_registeredusers arm ON arm.id = dl.assigned_rm_id
+
+      WHERE
+        dl.rm_id = $1
+        AND dl.assigned_rm_id = $1
+        AND dl.status = 'MY_DETAIL_LEAD'
+
+      ORDER BY dl.created_at DESC
+    `;
+
+    const { rows } = await pool.query(query, [rmId]);
+
+    return res.json({ success: true, count: rows.length, leads: rows });
+  } catch (err) {
+    console.error("My Detail Leads Error:", err);
+    return res.status(500).json({ success: false, message: "Server error" });
+  }
+};
+
+// 🔹 GET INCOMING DETAIL LEADS (RM ONLY)
+export const getIncomingDetailLeads = async (req, res) => {
+  try {
+    const rmId = req.user?.id;
+    if (!rmId) {
+      return res.status(403).json({ success: false, message: "Access denied" });
+    }
+
+    const query = `
+      SELECT
+        dl.id,
+        dl.detail_lead_id,
+        dl.lead_name,
+        dl.contact_number,
+        dl.email,
+        dl.department,
+        dl.product_type,
+        dl.sub_category,
+        dl.status,
+        dl.lead_status,
+        dl.rm_acceptance_status,
+        dl.rm_action_deadline,
+        dl.created_at,
+
+        -- FORM DATA
+        dl.form_data,
+
+        -- DSA DETAILS
+        dsa.id     AS dsa_id,
+        dsa.name   AS dsa_name,
+        dsa.mobile AS dsa_mobile,
+
+        -- RM (SELF)
+        arm.name   AS rm_name,
+
+        -- REFERRAL RM
+        rrm.id     AS referral_rm_id,
+        rrm.name   AS referral_rm_name
+
+      FROM tbl_detail_leads dl
+      LEFT JOIN tbl_registeredusers dsa ON dsa.id = dl.dsa_id
+      LEFT JOIN tbl_registeredusers rrm ON rrm.id = dl.rm_id
+      LEFT JOIN tbl_registeredusers arm ON arm.id = dl.assigned_rm_id
+
+      WHERE
+        dl.assigned_rm_id = $1
+        AND dl.rm_id IS DISTINCT FROM $1
+        AND dl.status = 'INCOMING_LEAD'
+
+      ORDER BY dl.created_at DESC
+    `;
+
+    const { rows } = await pool.query(query, [rmId]);
+
+    return res.json({ success: true, count: rows.length, leads: rows });
+  } catch (err) {
+    console.error("Incoming Detail Leads Error:", err);
+    return res.status(500).json({ success: false, message: "Server error" });
+  }
+};
+
+// 🔹 GET OUTGOING DETAIL LEADS (RM ONLY)
+export const getOutgoingDetailLeads = async (req, res) => {
+  try {
+    const rmId = req.user?.id;
+    if (!rmId) {
+      return res.status(403).json({ success: false, message: "Access denied" });
+    }
+
+    const query = `
+      SELECT
+        dl.id,
+        dl.detail_lead_id,
+        dl.lead_name,
+        dl.contact_number,
+        dl.email,
+        dl.department,
+        dl.product_type,
+        dl.sub_category,
+        dl.status,
+        dl.lead_status,
+        dl.created_at,
+
+        -- FORM DATA
+        dl.form_data,
+
+        -- ASSIGNED RM
+        arm.id   AS assigned_rm_id,
+        arm.name AS assigned_rm_name
+
+      FROM tbl_detail_leads dl
+      LEFT JOIN tbl_registeredusers arm ON arm.id = dl.assigned_rm_id
+
+      WHERE
+        dl.rm_id = $1
+        AND dl.assigned_rm_id IS DISTINCT FROM $1
+        AND dl.status = 'INCOMING_LEAD'
+
+      ORDER BY dl.created_at DESC
+    `;
+
+    const { rows } = await pool.query(query, [rmId]);
+
+    return res.json({ success: true, count: rows.length, leads: rows });
+  } catch (err) {
+    console.error("Outgoing Detail Leads Error:", err);
+    return res.status(500).json({ success: false, message: "Server error" });
+  }
+};
+
+// 🔹 RM ACCEPT LEAD
+export const acceptDetailLead = async (req, res) => {
+  try {
+    const rmId = req.user?.id;
+    const role = req.user?.role;
+    const leadId = req.params.id;
+
+    if (!rmId || role !== "RM") {
+      return res.status(403).json({ success: false, message: "Access denied" });
+    }
+
+    if (!leadId) {
+      return res.status(400).json({ success: false, message: "Lead ID missing" });
+    }
+
+    const result = await pool.query(
+      `
+      UPDATE tbl_detail_leads
+      SET
+        rm_acceptance_status = 'ACCEPTED',
+        lead_status = 'IN_PROGRESS',
+        rm_accepted_at = NOW()
+      WHERE id = $1
+        AND assigned_rm_id = $2
+        AND rm_acceptance_status = 'PENDING'
+      RETURNING id
+      `,
+      [leadId, rmId]
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Lead not found or already actioned",
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: "Lead accepted successfully",
+    });
+  } catch (err) {
+    console.error("Accept Lead Error:", err);
+    return res.status(500).json({ success: false, message: "Server error" });
+  }
+};
+
+// 🔹 RM NOT ACCEPT LEAD
+export const rejectDetailLead = async (req, res) => {
+  try {
+    const rmId = req.user?.id;
+    const role = req.user?.role;
+    const leadId = req.params.id;
+
+    if (!rmId || role !== "RM") {
+      return res.status(403).json({ success: false, message: "Access denied" });
+    }
+
+    if (!leadId) {
+      return res.status(400).json({ success: false, message: "Lead ID missing" });
+    }
+
+    const result = await pool.query(
+      `
+      UPDATE tbl_detail_leads
+      SET
+        rm_acceptance_status = 'NOT_ACCEPTED',
+        lead_status = 'NEW'
+      WHERE id = $1
+        AND assigned_rm_id = $2
+        AND rm_acceptance_status = 'PENDING'
+      RETURNING id
+      `,
+      [leadId, rmId]
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Lead not found or already actioned",
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: "Lead marked as not accepted",
+    });
+  } catch (err) {
+    console.error("Reject Lead Error:", err);
+    return res.status(500).json({ success: false, message: "Server error" });
+  }
+};
+
+// 🔹 GET OUTGOING DETAIL LEADS (RM ONLY)
+export const getOutgoingDetailLead = async (req, res) => {
   try {
     const rmId = req.user?.id;
     const role = req.user?.role;
@@ -244,53 +616,37 @@ export const getOutgoingReferralLeads = async (req, res) => {
       });
     }
 
+    // 🔹 Fetch outgoing detail leads
     const query = `
       SELECT
-        rl.id,
-        rl.ref_id,
-        rl.lead_name,
-        rl.contact_number,
-        rl.email,
-        rl.department,
-        rl.sub_category,
-        rl.notes,
-        rl.status,
-        rl.created_at,
+        dl.id,
+        dl.detail_lead_id,
+        dl.lead_name,
+        dl.contact_number,
+        dl.email,
+        dl.department,
+        dl.product_type,
+        dl.sub_category,
+        dl.status,
+        dl.created_at,
 
-        -- ✅ DSA who created the lead (your DSA)
-        dsa.id      AS dsa_id,
-        dsa.name    AS dsa_name,
-        dsa.adv_id  AS dsa_adv_id,
-        dsa.mobile  AS dsa_mobile,
+        -- 🔹 Assigned RM DETAILS
+        arm.id     AS assigned_rm_id,
+        arm.name   AS assigned_rm_name,
+        arm.adv_id AS assigned_rm_adv_id,
+        arm.mobile AS assigned_rm_mobile
 
-        -- ✅ Referral RM (YOU)
-        ref_rm.id   AS referral_rm_id,
-        ref_rm.name AS referral_rm_name,
+      FROM tbl_detail_leads dl
 
-        -- ✅ Assigned RM (OTHER RM who will work on it)
-        assigned_rm.id         AS assigned_rm_id,
-        assigned_rm.name       AS assigned_rm_name,
-        assigned_rm.department AS assigned_rm_department,
-        assigned_rm.sub_category AS assigned_rm_sub_category
-
-      FROM tbl_referral_leads rl
-
-      JOIN tbl_registeredusers dsa
-        ON dsa.id = rl.dsa_id
-
-      JOIN tbl_registeredusers ref_rm
-        ON ref_rm.id = rl.rm_id
-
-      JOIN tbl_registeredusers assigned_rm
-        ON assigned_rm.id = rl.assigned_rm_id
+      JOIN tbl_registeredusers arm
+        ON arm.id = dl.assigned_rm_id
 
       WHERE
-        rl.rm_id = $1
-        AND rl.assigned_rm_id IS NOT NULL
-        AND rl.assigned_rm_id <> rl.rm_id
-        AND rl.status = 'INCOMING'
+        dl.rm_id = $1
+        AND dl.assigned_rm_id IS NOT NULL
+        AND dl.assigned_rm_id <> $1
 
-      ORDER BY rl.created_at DESC
+      ORDER BY dl.created_at DESC
     `;
 
     const { rows } = await pool.query(query, [rmId]);
@@ -301,7 +657,7 @@ export const getOutgoingReferralLeads = async (req, res) => {
       leads: rows,
     });
   } catch (error) {
-    console.error("Outgoing Referral Leads Error:", error);
+    console.error("Get Outgoing Detail Leads Error:", error);
     return res.status(500).json({
       success: false,
       message: "Internal server error",
@@ -491,7 +847,7 @@ export const getCustomerDetailLeadDocuments = async (req, res) => {
     const leadDbId = req.params.leadId;
     const role = req.user.role;
 
-    if (!["RM","DEPARTMENTHEAD"].includes(role)) {
+    if (!["RM", "DEPARTMENTHEAD"].includes(role)) {
       return res.status(403).json({
         success: false,
         message: "Access denied",

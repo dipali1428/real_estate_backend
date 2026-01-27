@@ -8,6 +8,7 @@ import dsaRoutes from "./routes/DsaRoutes/dsaRoutes.js";
 import adminRoutes from "./routes/AdminRoutes/adminRoutes.js";
 import rmRoutes from "./routes/RmRoutes/rmRoutes.js";
 import deptRoutes from "./routes/DeptRoutes/deptRoutes.js";
+import accountRoute from "./routes/AccountRoutes/accountRoute.js";
 const app = express();
 
 app.use(
@@ -17,7 +18,6 @@ app.use(
       // "http://192.168.1.83:3000",
       "https://www.infinityarthvishva.com",
       "https://infinityarthvishva.com",
-      "https://web-frontend-main-three.vercel.app",
     ],
     credentials: true,
   })
@@ -42,6 +42,7 @@ app.use("/api/dashboard", dsaRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/rm", rmRoutes);
 app.use("/api/department", deptRoutes);
+app.use("/api/accounts",accountRoute);
 
 // ✅ Error handler
 app.use((err, req, res, next) => {

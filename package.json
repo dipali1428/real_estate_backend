@@ -10,17 +10,18 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/infinitysoftwaredevelopers/dashboard-backend.git"
+    "url": "git+https://github.com/infinity-software-dev/dashboard-backend.git"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "bugs": {
-    "url": "https://github.com/infinitysoftwaredevelopers/dashboard-backend/issues"
+    "url": "https://github.com/infinity-software-dev/dashboard-backend/issues"
   },
-  "homepage": "https://github.com/infinitysoftwaredevelopers/dashboard-backend#readme",
+  "homepage": "https://github.com/infinity-software-dev/dashboard-backend#readme",
   "dependencies": {
+    "aws-sdk": "^2.1693.0",
     "axios": "^1.13.2",
     "bcrypt": "^6.0.0",
     "cors": "^2.8.5",
@@ -30,8 +31,10 @@
     "express": "^5.1.0",
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.0.2",
+    "multer-s3": "^3.0.1",
     "pg": "^8.16.3",
-    "resend": "^6.4.2"
+    "resend": "^6.4.2",
+    "sharp": "^0.34.5"
   },
   "devDependencies": {
     "nodemon": "^3.1.10"

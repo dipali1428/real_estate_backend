@@ -2,7 +2,9 @@ import pool from "../../config/db.js";
 import { getFinancialYear } from "../../utils/generateFinancialYear.js";
 import { getSubCategoryPrefix } from "../../utils/generateFinancialYear.js";
 import bcrypt from "bcrypt";
-// import { s3 } from "../../config/s3.js";
+import { s3 } from "../../config/s3.js";
+import { compressAndUploadToS3 } from "../../middleware/uploadAndCompress.js";
+import axios from "axios";
 
 // 🔹 GET PROFILE
 export const getProfile = async (req, res) => {
@@ -13,7 +15,7 @@ export const getProfile = async (req, res) => {
       return res.status(400).json({ message: "User ID missing in token." });
 
     const query = `
-      SELECT id, adv_id, name, email, mobile, pan, city, head, category, date_joined
+      SELECT id, adv_id, name, email, mobile, pan, pan_verified, state, city, head, category, date_joined
       FROM tbl_registeredusers
       WHERE id = $1
       LIMIT 1;
@@ -447,6 +449,18 @@ export const createDetailLead = async (req, res) => {
       throw new Error("Lead insert failed: leadDbId is null");
     }
 
+    await pool.query(`UPDATE tbl_detail_leads
+      SET
+        lead_status = 'NEW',
+        rm_acceptance_status = 'PENDING',
+        first_assigned_rm_id = assigned_rm_id,
+        rm_assigned_at = NOW(),
+        rm_action_deadline = NOW() + INTERVAL '3 days'
+      WHERE id = $1
+      `,
+      [leadDbId]
+    );
+
     const rulesRes = await pool.query(
       `
     SELECT
@@ -594,116 +608,129 @@ export const getClientDetails = async (req, res) => {
 };
 
 // 🔹 Upload Document API DSA
-// export const uploadDetailLeadDocument = async (req, res) => {
-//   try {
-//     const userId = req.user.id;
-//     const leadDbId = req.params.leadId;
-//     const { document_key } = req.body;
+export const uploadDetailLeadDocument = async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const { leadDbId, metadata } = req.body;
+    const userId = req.user.id;
 
-//     if (!req.file || !document_key) {
-//       return res.status(400).json({
-//         success: false,
-//         message: "File or document_key missing",
-//       });
-//     }
+    if (!req.files || req.files.length === 0) {
+      return res.status(400).json({ success: false, message: "No files provided" });
+    }
 
-//     // 🔹 Get lead info
-//     const leadRes = await pool.query(
-//       `SELECT department FROM tbl_detail_leads WHERE id = $1`,
-//       [leadDbId]
-//     );
+    // Parse the metadata sent from frontend
+    const parsedMeta = JSON.parse(metadata); 
+    
+    // 1. Verify Lead exists
+    const leadRes = await client.query(
+      `SELECT id, detail_lead_id, department FROM tbl_detail_leads WHERE detail_lead_id = $1`,
+      [leadDbId]
+    );
+    
+    if (leadRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: "Lead not found" });
+    }
 
-//     if (!leadRes.rows.length) {
-//       return res
-//         .status(404)
-//         .json({ success: false, message: "Lead not found" });
-//     }
+    const {
+      id: detailLeadDbId,      // INTEGER
+      detail_lead_id: leadCode, // HL/2025-26/0028
+      department
+    } = leadRes.rows[0];
 
-//     const department = leadRes.rows[0].department;
+    await client.query('BEGIN'); // Start transaction
 
-//     // 🔹 Upload to S3 (compressed)
-//     const { s3Key, s3Url } = await compressAndUploadToS3(req.file, {
-//       userId,
-//       leadId: leadDbId,
-//       department,
-//       document_key,
-//     });
+    // 2. Process each file
+    for (let i = 0; i < req.files.length; i++) {
+      const file = req.files[i];
+      const meta = parsedMeta[i]; // This matches the file at the same index
 
-//     // 🔹 Save document
-//     await pool.query(
-//       `
-//       INSERT INTO tbl_detail_lead_documents
-//       (detail_lead_id, document_key, file_url)
-//       VALUES ($1,$2,$3)
-//       `,
-//       [leadDbId, document_key, s3Key]
-//     );
+      // Upload to S3
+      const {url: fileUrl } =await compressAndUploadToS3(file, {
+        userId,
+        leadCode,
+        department,
+        document_key: meta.key,
+      });
+      // console.log("KEYYYYYYY ",fileUrl);
 
-//     // 🔹 Mark as uploaded
-//     await pool.query(
-//       `
-//       UPDATE tbl_detail_lead_required_documents
-//       SET uploaded = true
-//       WHERE detail_lead_db_id = $1 AND document_key = $2
-//       `,
-//       [leadDbId, document_key]
-//     );
+      // Insert into DB
+      await client.query(
+        `INSERT INTO tbl_detail_lead_documents 
+        (detail_lead_id, document_key, document_label, file_url) 
+        VALUES ($1, $2, $3, $4)`,
+        [detailLeadDbId, meta.key, meta.label, fileUrl]
+      );
 
-//     return res.json({
-//       success: true,
-//       message: "Document uploaded successfully",
-//     });
-//   } catch (err) {
-//     console.error("Upload Document Error:", err);
-//     return res.status(500).json({
-//       success: false,
-//       message: "Internal server error",
-//     });
-//   }
-// };
+      // Update Requirement status
+      await client.query(
+        `UPDATE tbl_detail_lead_required_documents 
+         SET uploaded = true 
+         WHERE detail_lead_db_id = $1 AND document_key = $2`,
+        [detailLeadDbId, meta.key]
+      );
+    }
 
-// export const getSignedUrl = async (req, res) => {
-//   try {
-//     const { documentId } = req.params;
+    await client.query('COMMIT');
 
-//     // 1️⃣ Get S3 key from DB
-//     const docRes = await pool.query(
-//       `
-//       SELECT file_url
-//       FROM tbl_detail_lead_documents
-//       WHERE id = $1
-//       `,
-//       [documentId]
-//     );
+    return res.json({
+      success: true,
+      message: `${req.files.length} documents uploaded successfully`,
+    });
 
-//     if (!docRes.rows.length) {
-//       return res.status(404).json({
-//         success: false,
-//         message: "Document not found",
-//       });
-//     }
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error("Detailed Upload Error:", err);
+    return res.status(500).json({
+      success: false,
+      message: err.message || "Internal server error",
+    });
+  } finally {
+    client.release();
+  }
+};
 
-//     const s3Key = docRes.rows[0].file_url;
+export const getSignedUrl = async (req, res) => {
+  try {
+    const { documentId } = req.params;
 
-//     // 2️⃣ Generate signed URL
-//     const url = s3.getSignedUrl("getObject", {
-//       Bucket: process.env.S3_BUCKET_NAME,
-//       Key: s3Key,
-//       Expires: 300, // 5 minutes
-//     });
+    // 1️⃣ Get S3 key from DB
+    const docRes = await pool.query(
+      `
+      SELECT file_url
+      FROM tbl_detail_lead_documents
+      WHERE id = $1
+      `,
+      [documentId]
+    );
 
-//     return res.json({
-//       success: true,
-//       url,
-//     });
-//   } catch (err) {
-//     console.error("Signed URL Error:", err);
-//     return res.status(500).json({
-//       success: false,
-//       message: "Failed to generate download link",
-//     });
-//   }
-// };
+    if (!docRes.rows.length) {
+      return res.status(404).json({
+        success: false,
+        message: "Document not found",
+      });
+    }
+
+    const s3Key = docRes.rows[0].file_url;
+
+    // 2️⃣ Generate signed URL
+    const url = s3.getSignedUrl("getObject", {
+      Bucket: process.env.S3_BUCKET_NAME,
+      Key: s3Key,
+      // Expires: 300, // 5 minutes
+    });
+
+    return res.json({
+      success: true,
+      url,
+    });
+  } catch (err) {
+    console.error("Signed URL Error:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to generate download link",
+    });
+  }
+};
 
 //🔹 Fetch Pending & Uploaded Documents API
 export const getAllDocuments = async (req, res) => {
@@ -779,6 +806,87 @@ export const getAssignedRMForDSA = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Internal server error",
+    });
+  }
+};
+
+const formatName = (name = "") => {
+  return name
+    .toLowerCase()
+    .split(" ")
+    .filter(Boolean)
+    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+};
+
+export const verifyPanAndUpdateProfile = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    const { pan } = req.body;
+
+    if (!userId) {
+      return res.status(401).json({ message: "Unauthorized user." });
+    }
+
+    if (!pan) {
+      return res.status(400).json({ message: "PAN number is required." });
+    }
+
+    // 🔹 Call QuickeKYC PAN API
+    const response = await axios.post(
+      process.env.QUICKEKYC_PAN_URL,
+      {
+        key: process.env.QUICKEKYC_API_KEY,
+        id_number: pan,
+      },
+      {
+        headers: { "Content-Type": "application/json" },
+        timeout: 15000,
+      }
+    );
+
+    if (
+      response.data?.status !== "success" ||
+      response.data?.status_code !== 200
+    ) {
+      return res.status(400).json({
+        message: "PAN verification failed.",
+      });
+    }
+
+    const panData = response.data.data;
+
+    // 🔹 Format verified name
+    const formattedName = formatName(panData.full_name);
+
+    // 🔹 Update user profile
+    const updateQuery = `
+      UPDATE tbl_registeredusers
+      SET 
+        pan = $1,
+        name = $2,
+        pan_verified = true,
+        pan_verified_at = NOW(),
+        updated_at = NOW()
+      WHERE id = $3;
+    `;
+
+    await pool.query(updateQuery, [
+      panData.pan_number,
+      formattedName,
+      userId,
+    ]);
+
+    return res.status(200).json({
+      message: "PAN verified and profile updated successfully.",
+    });
+  } catch (err) {
+    console.error(
+      "PAN Verification Error:",
+      err?.response?.data || err
+    );
+    return res.status(500).json({
+      message: "PAN verification service failed.",
     });
   }
 };
