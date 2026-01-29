@@ -5,10 +5,10 @@ CREATE TABLE
     name VARCHAR(150) NOT NULL,
     email VARCHAR(255) UNIQUE NOT NULL,
     mobile VARCHAR(15) UNIQUE NOT NULL,
-    pan VARCHAR(10) UNIQUE NOT NULL,
-    city VARCHAR(100) NOT NULL,
-    head VARCHAR(100) NOT NULL,
-    category VARCHAR(800) NOT NULL,
+    pan VARCHAR(10) UNIQUE DEFAULT 'NA',
+    city VARCHAR(100) DEFAULT 'Other',
+    head VARCHAR(100) DEFAULT 'Unspecified',
+    category VARCHAR(800) DEFAULT 'Unspecified',
     password VARCHAR(128) NOT NULL,
     date_joined TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -17,10 +17,6 @@ CREATE TABLE
     sub_category VARCHAR(200) DEFAULT 'NA',
     referral_code VARCHAR(20) UNIQUE,
     referred_by_rm INT REFERENCES tbl_registeredusers (id) ON DELETE SET NULL,
+    pan_verified BOOLEAN DEFAULT FALSE,
+    state VARCHAR(100) DEFAULT 'Other'
   );
-
-  ALTER TABLE tbl_registeredusers
-  ALTER COLUMN pan DROP NOT NULL,
-  ALTER COLUMN city DROP NOT NULL,
-  ALTER COLUMN head DROP NOT NULL,
-  ALTER COLUMN category DROP NOT NULL;

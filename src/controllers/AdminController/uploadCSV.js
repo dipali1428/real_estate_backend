@@ -69,10 +69,12 @@ export const uploadCSVToDB = async (req, res) => {
         role,
         department,
         sub_category,
-        referral_code
+        referral_code,
+        pan_verified,
+        state
       )
       VALUES (
-        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16
+        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18
       )
     `;
 
@@ -96,6 +98,8 @@ export const uploadCSVToDB = async (req, res) => {
         row.referral_code && row.referral_code !== "null"
           ? row.referral_code
           : null,
+        row.pan_verified,
+        row.state,
       ];
 
       await client.query(insertQuery, values);
