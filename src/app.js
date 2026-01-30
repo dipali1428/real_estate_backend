@@ -9,6 +9,7 @@ import adminRoutes from "./routes/AdminRoutes/adminRoutes.js";
 import rmRoutes from "./routes/RmRoutes/rmRoutes.js";
 import deptRoutes from "./routes/DeptRoutes/deptRoutes.js";
 import accountRoute from "./routes/AccountRoutes/accountRoute.js";
+import unlistedRoutes from "./unlisted/routes/index.js";
 const app = express();
 
 app.use(
@@ -25,6 +26,10 @@ app.use(
 app.use(express.json());
 // app.use(express.json({ limit: "10mb" }));
 // app.use(express.urlencoded({ extended: true, limit: "10mb" }));
+app.get("/__test", (req, res) => {
+  res.json({ message: "APP IS LOADED" });
+});
+
 
 // ✅ Health route
 app.get("/", (req, res) => {
@@ -43,6 +48,10 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/rm", rmRoutes);
 app.use("/api/department", deptRoutes);
 app.use("/api/accounts",accountRoute);
+
+
+// unlisted routes
+app.use('/api/unlisted', unlistedRoutes);
 
 // ✅ Error handler
 app.use((err, req, res, next) => {
