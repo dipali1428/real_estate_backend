@@ -199,7 +199,7 @@ export const getDepartmentHeadReferralLeads = async (req, res) => {
       FROM tbl_registeredusers
       WHERE id = $1
       `,
-      [userId],
+      [userId]
     );
 
     if (deptRes.rows.length === 0) {
@@ -225,13 +225,10 @@ export const getDepartmentHeadReferralLeads = async (req, res) => {
     rl.status,
     rl.created_at,
 
+    dsa.id     AS dsa_id,
     dsa.name   AS dsa_name,
     dsa.adv_id AS dsa_adv_id,
     dsa.mobile AS dsa_mobile,
-
-    rm.id      AS rm_id,
-    rm.name    AS rm_name,
-    rm.mobile  AS rm_mobile,
 
     assigned_rm.id   AS assigned_rm_id,
     assigned_rm.name AS assigned_rm_name,
@@ -242,9 +239,6 @@ export const getDepartmentHeadReferralLeads = async (req, res) => {
 
   JOIN tbl_registeredusers dsa
     ON dsa.id = rl.dsa_id
-
-  JOIN tbl_registeredusers rm
-    ON rm.id = rl.rm_id
 
   JOIN tbl_registeredusers assigned_rm
     ON assigned_rm.id = rl.assigned_rm_id

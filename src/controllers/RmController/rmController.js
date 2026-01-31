@@ -28,6 +28,7 @@ export const getReferralLeads = async (req, res) => {
         rl.created_at,
 
         -- 🔹 DSA DETAILS
+        dsa.id      AS dsa_id,
         dsa.name    AS dsa_name,
         dsa.adv_id  AS dsa_adv_id,
         dsa.mobile  AS dsa_mobile
@@ -101,7 +102,7 @@ export const getIncomingAssignedLeads = async (req, res) => {
     const { department } = rmResult.rows[0];
 
     // 2️⃣ Fetch INCOMING leads assigned to this RM
-    const query = `
+        const query = `
       SELECT
         rl.id,
         rl.ref_id,
@@ -114,21 +115,16 @@ export const getIncomingAssignedLeads = async (req, res) => {
         rl.created_at,
 
         -- 🔹 DSA DETAILS
+        dsa.id     AS dsa_id,
         dsa.name   AS dsa_name,
         dsa.adv_id AS dsa_adv_id,
-        dsa.mobile AS dsa_mobile,
-        
-        -- 🔹 RM DETAILS
-        rm.name   AS rm_name,
-        rm.mobile AS rm_mobile
+        dsa.mobile AS dsa_mobile
+    
 
       FROM tbl_referral_leads rl
 
       JOIN tbl_registeredusers dsa
         ON dsa.id = rl.dsa_id
-
-      JOIN tbl_registeredusers rm
-        ON rm.id = rl.rm_id
 
       WHERE
         rl.assigned_rm_id = $1
@@ -181,6 +177,7 @@ export const getOutgoingReferralLeads = async (req, res) => {
         rl.created_at,
 
         -- ✅ DSA who created the lead (your DSA)
+        dsa.id      AS dsa_id,
         dsa.name    AS dsa_name,
         dsa.adv_id  AS dsa_adv_id,
         dsa.mobile  AS dsa_mobile,
@@ -190,6 +187,7 @@ export const getOutgoingReferralLeads = async (req, res) => {
         ref_rm.name AS referral_rm_name,
 
         -- ✅ Assigned RM (OTHER RM who will work on it)
+        assigned_rm.id         AS assigned_rm_id,
         assigned_rm.name       AS assigned_rm_name,
         assigned_rm.sub_category AS assigned_rm_sub_category
 
@@ -464,53 +462,53 @@ export const getIncomingDetailLeads = async (req, res) => {
 };
 
 // 🔹 GET OUTGOING DETAIL LEADS (RM ONLY)
-export const getOutgoingDetailLeads = async (req, res) => {
-  try {
-    const rmId = req.user?.id;
-    if (!rmId) {
-      return res.status(403).json({ success: false, message: "Access denied" });
-    }
+// export const getOutgoingDetailLeads = async (req, res) => {
+//   try {
+//     const rmId = req.user?.id;
+//     if (!rmId) {
+//       return res.status(403).json({ success: false, message: "Access denied" });
+//     }
 
-    const query = `
-      SELECT
-        dl.id,
-        dl.detail_lead_id,
-        dl.lead_name,
-        dl.contact_number,
-        dl.email,
-        dl.department,
-        dl.product_type,
-        dl.sub_category,
-        dl.status,
-        dl.lead_status,
-        dl.created_at,
+//     const query = `
+//       SELECT
+//         dl.id,
+//         dl.detail_lead_id,
+//         dl.lead_name,
+//         dl.contact_number,
+//         dl.email,
+//         dl.department,
+//         dl.product_type,
+//         dl.sub_category,
+//         dl.status,
+//         dl.lead_status,
+//         dl.created_at,
 
-        -- FORM DATA
-        dl.form_data,
+//         -- FORM DATA
+//         dl.form_data,
 
-        -- ASSIGNED RM
-        arm.id   AS assigned_rm_id,
-        arm.name AS assigned_rm_name
+//         -- ASSIGNED RM
+//         arm.id   AS assigned_rm_id,
+//         arm.name AS assigned_rm_name
 
-      FROM tbl_detail_leads dl
-      LEFT JOIN tbl_registeredusers arm ON arm.id = dl.assigned_rm_id
+//       FROM tbl_detail_leads dl
+//       LEFT JOIN tbl_registeredusers arm ON arm.id = dl.assigned_rm_id
 
-      WHERE
-        dl.rm_id = $1
-        AND dl.assigned_rm_id IS DISTINCT FROM $1
-        AND dl.status = 'INCOMING_LEAD'
+//       WHERE
+//         dl.rm_id = $1
+//         AND dl.assigned_rm_id IS DISTINCT FROM $1
+//         AND dl.status = 'INCOMING_LEAD'
 
-      ORDER BY dl.created_at DESC
-    `;
+//       ORDER BY dl.created_at DESC
+//     `;
 
-    const { rows } = await pool.query(query, [rmId]);
+//     const { rows } = await pool.query(query, [rmId]);
 
-    return res.json({ success: true, count: rows.length, leads: rows });
-  } catch (err) {
-    console.error("Outgoing Detail Leads Error:", err);
-    return res.status(500).json({ success: false, message: "Server error" });
-  }
-};
+//     return res.json({ success: true, count: rows.length, leads: rows });
+//   } catch (err) {
+//     console.error("Outgoing Detail Leads Error:", err);
+//     return res.status(500).json({ success: false, message: "Server error" });
+//   }
+// };
 
 // 🔹 RM ACCEPT LEAD
 export const acceptDetailLead = async (req, res) => {
