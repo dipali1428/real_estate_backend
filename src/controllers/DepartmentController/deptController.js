@@ -199,7 +199,7 @@ export const getDepartmentHeadReferralLeads = async (req, res) => {
       FROM tbl_registeredusers
       WHERE id = $1
       `,
-      [userId]
+      [userId],
     );
 
     if (deptRes.rows.length === 0) {
@@ -225,10 +225,13 @@ export const getDepartmentHeadReferralLeads = async (req, res) => {
     rl.status,
     rl.created_at,
 
-    dsa.id     AS dsa_id,
     dsa.name   AS dsa_name,
     dsa.adv_id AS dsa_adv_id,
     dsa.mobile AS dsa_mobile,
+
+    rm.id      AS rm_id,
+    rm.name    AS rm_name,
+    rm.mobile  AS rm_mobile,
 
     assigned_rm.id   AS assigned_rm_id,
     assigned_rm.name AS assigned_rm_name,
@@ -239,6 +242,9 @@ export const getDepartmentHeadReferralLeads = async (req, res) => {
 
   JOIN tbl_registeredusers dsa
     ON dsa.id = rl.dsa_id
+
+  JOIN tbl_registeredusers rm
+    ON rm.id = rl.rm_id
 
   JOIN tbl_registeredusers assigned_rm
     ON assigned_rm.id = rl.assigned_rm_id
@@ -284,7 +290,7 @@ export const getDepartmentHeadCustomerDetailLeads = async (req, res) => {
       FROM tbl_registeredusers
       WHERE id = $1
       `,
-      [userId]
+      [userId],
     );
 
     if (deptRes.rows.length === 0) {
@@ -346,6 +352,149 @@ export const getDepartmentHeadCustomerDetailLeads = async (req, res) => {
     });
   } catch (error) {
     console.error("Department Head Customer Detail Leads Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+// 🔹 GET DETAIL LEADS FOR DEPARTMENT HEAD (WITH SLA + PAGINATION)
+export const getDepartmentHeadDetailLeads = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    const role = req.user?.role;
+
+    if (!userId || role !== "DEPARTMENTHEAD") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied",
+      });
+    }
+
+    // 🔹 Pagination from frontend
+    const page = Math.max(parseInt(req.query.page) || 1, 1);
+    const limit = Math.min(parseInt(req.query.limit) || 10, 100);
+    const offset = (page - 1) * limit;
+
+    // 🔹 Get department
+    const deptRes = await pool.query(
+      `SELECT department FROM tbl_registeredusers WHERE id = $1`,
+      [userId]
+    );
+
+    if (!deptRes.rows.length) {
+      return res.status(400).json({
+        success: false,
+        message: "Department not found",
+      });
+    }
+
+    const department = deptRes.rows[0].department;
+
+    // 🔹 Total count
+    const totalRes = await pool.query(
+      `
+      SELECT COUNT(*) 
+      FROM tbl_detail_leads
+      WHERE department = $1
+      `,
+      [department]
+    );
+
+    const totalRecords = Number(totalRes.rows[0].count);
+
+    // 🔹 Main query
+    const query = `
+      SELECT
+        dl.id,
+        dl.detail_lead_id,
+        dl.lead_name,
+        dl.contact_number,
+        dl.email,
+        dl.product_type,
+        dl.lead_status,
+        dl.is_self_login,
+        dl.form_data,
+        dl.rm_acceptance_status,
+        dl.created_at,
+
+        -- 🔹 SLA LOGIC
+        CASE
+          WHEN dl.rm_action_deadline IS NOT NULL
+               AND NOW() > dl.rm_action_deadline
+          THEN true
+          ELSE false
+        END AS is_sla_breached,
+
+        dl.rm_action_deadline,
+
+        dsa.id   AS dsa_id,
+        dsa.adv_id AS dsa_adv_id,
+        dsa.name AS dsa_name,
+        dsa.mobile AS dsa_mobile,
+
+        -- 🔹 RM HISTORY
+        jsonb_build_object(
+          'first_rm', jsonb_build_object(
+            'id', first_rm.id,
+            'name', first_rm.name
+          ),
+          'previous_rm', jsonb_build_object(
+            'id', prev_rm.id,
+            'name', prev_rm.name
+          ),
+          'current_rm', jsonb_build_object(
+            'id', curr_rm.id,
+            'name', curr_rm.name
+          ),
+          'assigned_at', dl.rm_assigned_at,
+          'accepted_at', dl.rm_accepted_at
+        ) AS rm_history,
+
+        -- 🔹 DOCUMENT SUMMARY (FAST)
+        COUNT(DISTINCT drd.id) FILTER (WHERE drd.is_mandatory = true) AS total_mandatory_docs,
+        COUNT(DISTINCT drd.id) FILTER (WHERE drd.is_mandatory = true AND drd.uploaded = true) AS uploaded_mandatory_docs
+
+      FROM tbl_detail_leads dl
+
+      LEFT JOIN tbl_registeredusers first_rm ON first_rm.id = dl.first_assigned_rm_id
+      LEFT JOIN tbl_registeredusers prev_rm ON prev_rm.id = dl.previous_rm_id
+      LEFT JOIN tbl_registeredusers curr_rm ON curr_rm.id = dl.assigned_rm_id
+      LEFT JOIN tbl_registeredusers dsa ON dsa.id = dl.dsa_id
+      LEFT JOIN tbl_detail_lead_required_documents drd ON drd.detail_lead_db_id = dl.id
+
+      WHERE dl.department = $1
+
+      GROUP BY
+        dl.id,
+        first_rm.id,
+        prev_rm.id,
+        curr_rm.id,
+        dsa.id
+
+      ORDER BY dl.created_at DESC
+      LIMIT $2 OFFSET $3
+    `;
+
+    const { rows } = await pool.query(query, [
+      department,
+      limit,
+      offset,
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      pagination: {
+        page,
+        limit,
+        totalRecords,
+        totalPages: Math.ceil(totalRecords / limit),
+      },
+      leads: rows,
+    });
+  } catch (error) {
+    console.error("Department Head Detail Leads Error:", error);
     return res.status(500).json({
       success: false,
       message: "Internal server error",

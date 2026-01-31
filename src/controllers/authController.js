@@ -87,20 +87,27 @@ export const verifyRegisterOtp = async (req, res) => {
       return res.status(400).json({ message: "OTP expired or invalid" });
     }
 
-    // Validate OTP with UDO
-    const response = await axios.post(
-      process.env.UDO_VALIDATE_URL,
-      {
-        verifyId: record.verifyId,
-        otp,
-      },
-      {
-        headers: {
-          apikey: process.env.UDO_API_KEY,
-          "Content-Type": "application/json",
+    let response;
+    try {
+      response = await axios.post(
+        process.env.UDO_VALIDATE_URL,
+        {
+          verifyId: record.verifyId,
+          otp,
         },
+        {
+          headers: {
+            apikey: process.env.UDO_API_KEY,
+            "Content-Type": "application/json",
+          },
+        }
+      );
+    } catch (err) {
+      if (err.response?.status === 401) {
+        return res.status(400).json({ message: "Incorrect or expired OTP" });
       }
-    );
+      throw err;
+    }
 
     if (response.data?.error) {
       return res.status(400).json({ message: "Invalid OTP" });
@@ -137,29 +144,38 @@ export const registerPartner = async (req, res) => {
       name,
       email,
       mobile,
+      state,
+      city,
       password,
       confirm_password,
       rm_referral,
       registerToken, // ✅ must come from verify OTP API
     } = req.body;
 
-   // Basic validation
-   if (!name || !email || !mobile || !password || !confirm_password)
-    return res.status(400).json({ message: "All fields are required." });
+    // Basic validation
+    if (!name || !email || !mobile || !state || !city || !password || !confirm_password)
+      return res.status(400).json({ message: "All fields are required." });
 
     if (password !== confirm_password)
       return res.status(400).json({ message: "Passwords do not match." });
 
-     // ✅ Validate registerToken (OTP verified)
-    if (!registerToken)
-      return res.status(401).json({ message: "OTP verification required." });
+    // ✅ Validate registerToken (OTP verified)
+    if (!registerToken || typeof registerToken !== "string") {
+      return res.status(401).json({
+        message: "Invalid or missing OTP verification token. Verify OTP again.",
+      });
+    }
 
     let decoded;
     try {
-      decoded = jwt.verify(registerToken, process.env.JWT_SECRET);
-    } catch {
-      return res.status(401).json({ message: "OTP session expired. Verify OTP again." });
+      decoded = jwt.verify(registerToken.trim(), process.env.JWT_SECRET);
+    } catch (err) {
+      console.error("JWT verify error:", err.message);
+      return res.status(401).json({
+        message: "OTP session expired or invalid. Verify OTP again.",
+      });
     }
+
     if (decoded.purpose !== "register")
       return res.status(401).json({ message: "Invalid OTP token." });
 
@@ -216,8 +232,8 @@ export const registerPartner = async (req, res) => {
 
     // ✅ No adv_id in query — PostgreSQL trigger handles it
     const insertQuery = `
-      INSERT INTO tbl_registeredusers (name, email, mobile, password, referred_by_rm)
-      VALUES ($1, $2, $3, $4, $5)
+      INSERT INTO tbl_registeredusers (name, email, mobile, state, city, password, referred_by_rm)
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
       RETURNING id, adv_id, name, email, mobile;
     `;
 
@@ -225,6 +241,8 @@ export const registerPartner = async (req, res) => {
       name,
       normalizedEmail,
       mobile,
+      state,
+      city,
       hashedPassword,
       referredByRM,
     ]);
@@ -425,20 +443,27 @@ export const verifyLoginOtp = async (req, res) => {
       return res.status(400).json({ message: "OTP expired or invalid" });
     }
 
-    // 1️⃣ Validate OTP with UDO
-    const response = await axios.post(
-      process.env.UDO_VALIDATE_URL,
-      {
-        verifyId: record.verifyId,
-        otp,
-      },
-      {
-        headers: {
-          apikey: process.env.UDO_API_KEY,
-          "Content-Type": "application/json",
+    let response;
+    try {
+      response = await axios.post(
+        process.env.UDO_VALIDATE_URL,
+        {
+          verifyId: record.verifyId,
+          otp,
         },
+        {
+          headers: {
+            apikey: process.env.UDO_API_KEY,
+            "Content-Type": "application/json",
+          },
+        }
+      );
+    } catch (err) {
+      if (err.response?.status === 401) {
+        return res.status(400).json({ message: "Incorrect or expired OTP" });
       }
-    );
+      throw err;
+    }
 
     if (response.data.error) {
       return res.status(400).json({ message: "Invalid OTP" });

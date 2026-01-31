@@ -28,7 +28,6 @@ export const getReferralLeads = async (req, res) => {
         rl.created_at,
 
         -- 🔹 DSA DETAILS
-        dsa.id      AS dsa_id,
         dsa.name    AS dsa_name,
         dsa.adv_id  AS dsa_adv_id,
         dsa.mobile  AS dsa_mobile
@@ -115,15 +114,21 @@ export const getIncomingAssignedLeads = async (req, res) => {
         rl.created_at,
 
         -- 🔹 DSA DETAILS
-        dsa.id     AS dsa_id,
         dsa.name   AS dsa_name,
         dsa.adv_id AS dsa_adv_id,
-        dsa.mobile AS dsa_mobile
+        dsa.mobile AS dsa_mobile,
+        
+        -- 🔹 RM DETAILS
+        rm.name   AS rm_name,
+        rm.mobile AS rm_mobile
 
       FROM tbl_referral_leads rl
 
       JOIN tbl_registeredusers dsa
         ON dsa.id = rl.dsa_id
+
+      JOIN tbl_registeredusers rm
+        ON rm.id = rl.rm_id
 
       WHERE
         rl.assigned_rm_id = $1
@@ -176,7 +181,6 @@ export const getOutgoingReferralLeads = async (req, res) => {
         rl.created_at,
 
         -- ✅ DSA who created the lead (your DSA)
-        dsa.id      AS dsa_id,
         dsa.name    AS dsa_name,
         dsa.adv_id  AS dsa_adv_id,
         dsa.mobile  AS dsa_mobile,
@@ -186,9 +190,7 @@ export const getOutgoingReferralLeads = async (req, res) => {
         ref_rm.name AS referral_rm_name,
 
         -- ✅ Assigned RM (OTHER RM who will work on it)
-        assigned_rm.id         AS assigned_rm_id,
         assigned_rm.name       AS assigned_rm_name,
-        assigned_rm.department AS assigned_rm_department,
         assigned_rm.sub_category AS assigned_rm_sub_category
 
       FROM tbl_referral_leads rl
