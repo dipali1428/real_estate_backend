@@ -1,6 +1,6 @@
 import pool from "../../../config/db.js";
 
-const getAllTransactions = async (req, res) => {
+export const getAllTransactions = async (req, res) => {
   try {
     const { rows } = await pool.query(`
       SELECT 
@@ -20,11 +20,14 @@ const getAllTransactions = async (req, res) => {
       ORDER BY t.createdAt DESC
     `);
 
-    res.json(rows);
+    res.status(200).json(rows);
   } catch (err) {
     console.error("GET TRANSACTIONS ERROR:", err);
     res.status(500).json({ message: "Failed to fetch transactions" });
   }
 };
 
-export default getAllTransactions;
+// ALSO export other functions from same file
+export const getPendingTransactions = async (req, res) => { /* ... */ };
+export const approveTransaction = async (req, res) => { /* ... */ };
+export const rejectTransaction = async (req, res) => { /* ... */ };

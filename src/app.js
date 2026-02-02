@@ -55,8 +55,12 @@ app.use('/api/unlisted', unlistedRoutes);
 
 // ✅ Error handler
 app.use((err, req, res, next) => {
-  console.error("Global Error:", err.message);
-  res.status(500).json({ message: "Internal server error" });
+  if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+    console.error("Invalid JSON received");
+    return res.status(400).json({ message: "Invalid JSON format" });
+  }
+  next(err);
 });
+
 
 export default app;

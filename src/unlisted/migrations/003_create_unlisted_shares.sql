@@ -3,6 +3,6 @@ CREATE TABLE IF NOT EXISTS unlisted_shares (
     company_id INT REFERENCES unlisted_companies(id) ON DELETE CASCADE,
     price NUMERIC(12,2) NOT NULL,
     quantity INT NOT NULL,
-    createdAt TIMESTAMP DEFAULT NOW(),
-    updatedAt TIMESTAMP DEFAULT NOW()
+    createdat TIMESTAMP DEFAULT NOW(),
+    updatedat TIMESTAMP DEFAULT NOW()
 );

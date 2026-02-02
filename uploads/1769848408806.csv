@@ -1,0 +1,6 @@
+company_id,price,quantity,min_lot_size,min_investment,depository
+1,900,25000,50,45000,NSDL & CDSL
+2,1200,10000,100,120000,NSDL
+3,800,15000,30,24000,CDSL
+4,1500,5000,10,15000,NSDL & CDSL
+5,700,20000,25,17500,NSDL
