@@ -1,16 +1,35 @@
 import pool from "../../../config/db.js";
 
-// fetch all active companies
-const userCompanies = async (req, res) => {
+const getAllCompanies = async (req, res) => {
   try {
-    const { rows } = await pool.query(`
-      SELECT * FROM unlisted_companies WHERE status='ACTIVE' ORDER BY id DESC
-    `);
-    res.json(rows);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Failed to fetch companies" });
+    const companyQuery = `
+      SELECT
+        c.id,
+        c.name,
+        s.id AS share_id,
+        s.price,
+        s.min_lot_size,
+        s.quantity,
+        s.depository
+      FROM unlisted_companies c
+      JOIN unlisted_shares s ON c.id = s.company_id
+      WHERE s.quantity > 0
+      ORDER BY c.name ASC
+    `;
+
+    const { rows } = await pool.query(companyQuery);
+
+    res.status(200).json({
+      success: true,
+      data: rows,
+    });
+  } catch (error) {
+    console.error("User companies error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch companies",
+    });
   }
 };
 
-export { userCompanies };
+export default getAllCompanies;

@@ -12,7 +12,9 @@ import {
   getPendingTransactions,
   approveTransaction,
   rejectTransaction,
+  addTransaction
 } from "../controllers/adminController/adminTransactions.controller.js";
+
 import unlistedAuth from "../middleware/unlistedAuth.middleware.js";
 
 import {
@@ -97,29 +99,18 @@ router.get(
 /* ===========================
    TRANSACTIONS
 =========================== */
-router.get(
-  "/transactions",
-  unlistedAuth(["UNLISTED_ADMIN"]),
-  getAllTransactions
-);
+/* ===========================
+   TRANSACTIONS
+=========================== */
+router.get("/transactions", unlistedAuth(["UNLISTED_ADMIN"]), getAllTransactions);
+router.get("/transactions/pending", unlistedAuth(["UNLISTED_ADMIN"]), getPendingTransactions);
 
-router.get(
-  "/transactions/pending",
-  unlistedAuth(["UNLISTED_ADMIN"]),
-  getPendingTransactions
-);
+// NEW route for adding transactions
+router.post("/transactions/add", unlistedAuth(["UNLISTED_ADMIN"]), addTransaction);
 
-router.post(
-  "/transactions/approve",
-  unlistedAuth(["UNLISTED_ADMIN"]),
-  approveTransaction
-);
+router.post("/transactions/approve", unlistedAuth(["UNLISTED_ADMIN"]), approveTransaction);
+router.post("/transactions/reject", unlistedAuth(["UNLISTED_ADMIN"]), rejectTransaction);
 
-router.post(
-  "/transactions/reject",
-  unlistedAuth(["UNLISTED_ADMIN"]),
-  rejectTransaction
-);
 
 /* ===========================
    SHARES

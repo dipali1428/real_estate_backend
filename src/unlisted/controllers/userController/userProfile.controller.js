@@ -5,12 +5,20 @@ export const userProfile = async (req, res) => {
     const userId = req.user.id;
 
     const { rows } = await pool.query(
-      `SELECT id, name, email FROM unlisted_users WHERE id=$1`,
+      `SELECT id, name, email FROM unlisted_users WHERE id = $1`,
       [userId]
     );
 
-    res.json(rows[0]);
+    if (!rows[0]) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    res.json({
+      success: true,
+      data: rows[0],
+    });
   } catch (err) {
-    res.status(500).json({ message: "Profile error" });
+    console.error("Profile error:", err);
+    res.status(500).json({ message: "Internal server error" });
   }
 };

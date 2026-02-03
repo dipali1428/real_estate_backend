@@ -1,13 +1,24 @@
 import express from "express";
+
 import unlistedAuthRoutes from "./unlistedAuth.routes.js";
-import unlistedAdminRoutes from "./admin.routes.js"; // 👈 ADD THIS
+import unlistedAdminRoutes from "./admin.routes.js";
+import unlistedUserRoutes from "./user.routes.js";
 
 const router = express.Router();
 
-// existing auth routes
+/* ===========================
+   AUTH ROUTES
+=========================== */
 router.use("/auth", unlistedAuthRoutes);
 
-// 👇 ADD ADMIN ROUTES
+/* ===========================
+   ADMIN ROUTES
+=========================== */
 router.use("/admin", unlistedAdminRoutes);
+
+/* ===========================
+   USER ROUTES  ✅ (THIS FIXES 404)
+=========================== */
+router.use("/user", unlistedUserRoutes);
 
 export default router;

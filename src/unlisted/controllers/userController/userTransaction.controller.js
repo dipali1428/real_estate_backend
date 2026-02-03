@@ -1,63 +1,31 @@
 import pool from "../../../config/db.js";
 
-// fetch all transactions
 const userTransactions = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { rows } = await pool.query(`
-      SELECT t.id, c.company_name, t.transaction_type, t.shares, t.price, t.total_amount, t.status, t.created_at
-      FROM transactions t
-      JOIN unlisted_company c ON c.id = t.company_id
-      WHERE t.user_id=$1
-      ORDER BY t.created_at DESC
-    `, [userId]);
-    res.json(rows);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Failed to fetch transactions" });
+
+    const query = `
+      SELECT
+        t.id,
+        c.name AS company_name,
+        t.quantity,
+        s.price,
+        t.quantity * s.price AS total_value,
+        t.status,
+        t.createdat
+      FROM unlisted_transactions t
+      JOIN unlisted_shares s ON t.share_id = s.id
+      JOIN unlisted_companies c ON s.company_id = c.id
+      WHERE t.user_id = $1
+      ORDER BY t.createdat DESC
+    `;
+
+    const { rows } = await pool.query(query, [userId]);
+    res.status(200).json({ success: true, data: rows });
+  } catch (error) {
+    console.error("User transactions error:", error);
+    res.status(500).json({ success: false, message: "Failed to fetch transactions" });
   }
 };
 
-// buy shares
-const buyShares = async (req, res) => {
-  try {
-    const userId = req.user.id;
-    const { company_id, shares, price } = req.body;
-    if (!company_id || !shares || !price) return res.status(400).json({ message: "All fields required" });
-
-    const total_amount = shares * price;
-
-    await pool.query(`
-      INSERT INTO transactions(user_id, company_id, transaction_type, shares, price, total_amount, status, created_at)
-      VALUES($1,$2,'BUY',$3,$4,$5,'PENDING',NOW())
-    `, [userId, company_id, shares, price, total_amount]);
-
-    res.json({ message: "Buy request submitted successfully" });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Failed to buy shares" });
-  }
-};
-
-// sell shares
-const sellShares = async (req, res) => {
-  try {
-    const userId = req.user.id;
-    const { company_id, shares, price } = req.body;
-    if (!company_id || !shares || !price) return res.status(400).json({ message: "All fields required" });
-
-    const total_amount = shares * price;
-
-    await pool.query(`
-      INSERT INTO transactions(user_id, company_id, transaction_type, shares, price, total_amount, status, created_at)
-      VALUES($1,$2,'SELL',$3,$4,$5,'PENDING',NOW())
-    `, [userId, company_id, shares, price, total_amount]);
-
-    res.json({ message: "Sell request submitted successfully" });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Failed to sell shares" });
-  }
-};
-
-export { userTransactions, buyShares, sellShares };
+export default userTransactions;

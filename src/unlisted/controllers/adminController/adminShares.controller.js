@@ -10,7 +10,8 @@ import path from "path";
 export const getAllShares = async (req, res) => {
   try {
     const { rows } = await pool.query(`
-      SELECT s.id, c.name AS company_name, s.price, s.quantity, s.min_lot_size, s.min_investment, s.depository, s.createdat, s.updatedat
+      SELECT s.id AS share_id, c.name AS company_name, s.price, s.quantity,
+             s.min_lot_size, s.min_investment, s.depository, s.createdat, s.updatedat
       FROM unlisted_shares s
       JOIN unlisted_companies c ON c.id = s.company_id
       ORDER BY s.createdat DESC
@@ -32,8 +33,10 @@ export const addShare = async (req, res) => {
       return res.status(400).json({ message: "company_id, price, and quantity are required" });
 
     const { rows } = await pool.query(
-      `INSERT INTO unlisted_shares (company_id, price, quantity, min_lot_size, min_investment, depository)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+      `INSERT INTO unlisted_shares
+        (company_id, price, quantity, min_lot_size, min_investment, depository, createdat, updatedat)
+       VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
+       RETURNING *`,
       [company_id, price, quantity, min_lot_size, min_investment, depository]
     );
 
@@ -49,8 +52,8 @@ export const addShare = async (req, res) => {
 =========================== */
 export const updateShare = async (req, res) => {
   try {
-    const { id, price, quantity, min_lot_size, min_investment, depository } = req.body;
-    if (!id) return res.status(400).json({ message: "Share ID is required" });
+    const { share_id, price, quantity, min_lot_size, min_investment, depository } = req.body;
+    if (!share_id) return res.status(400).json({ message: "Share ID is required" });
 
     const { rows } = await pool.query(
       `UPDATE unlisted_shares
@@ -59,10 +62,10 @@ export const updateShare = async (req, res) => {
            min_lot_size = COALESCE($3, min_lot_size),
            min_investment = COALESCE($4, min_investment),
            depository = COALESCE($5, depository),
-           "updatedat" = NOW()
+           updatedat = NOW()
        WHERE id = $6
        RETURNING *`,
-      [price, quantity, min_lot_size, min_investment, depository, id]
+      [price, quantity, min_lot_size, min_investment, depository, share_id]
     );
 
     if (rows.length === 0) return res.status(404).json({ message: "Share not found" });
@@ -79,10 +82,10 @@ export const updateShare = async (req, res) => {
 =========================== */
 export const deleteShare = async (req, res) => {
   try {
-    const { id } = req.body;
-    if (!id) return res.status(400).json({ message: "Share ID is required" });
+    const { share_id } = req.body;
+    if (!share_id) return res.status(400).json({ message: "Share ID is required" });
 
-    const { rowCount } = await pool.query(`DELETE FROM unlisted_shares WHERE id = $1`, [id]);
+    const { rowCount } = await pool.query(`DELETE FROM unlisted_shares WHERE id = $1`, [share_id]);
 
     if (rowCount === 0) return res.status(404).json({ message: "Share not found" });
 
@@ -97,7 +100,7 @@ export const deleteShare = async (req, res) => {
    CSV UPLOAD CONFIG
 =========================== */
 const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, "uploads/"), // make sure uploads/ exists
+  destination: (req, file, cb) => cb(null, "uploads/"),
   filename: (req, file, cb) => cb(null, Date.now() + path.extname(file.originalname))
 });
 
@@ -118,7 +121,6 @@ export const uploadSharesCSV = async (req, res) => {
     if (!req.file) return res.status(400).json({ message: "CSV file is required" });
 
     const results = [];
-
     fs.createReadStream(req.file.path)
       .pipe(csv())
       .on("data", (data) => results.push(data))
@@ -131,23 +133,24 @@ export const uploadSharesCSV = async (req, res) => {
 
             // Lookup company_id by name
             const { rows: companyRows } = await pool.query(
-              'SELECT id FROM unlisted_companies WHERE name = $1',
+              "SELECT id FROM unlisted_companies WHERE name = $1",
               [company_name]
             );
 
             if (!companyRows[0]) {
               console.warn(`Company not found: ${company_name}, skipping row`);
-              continue; // skip rows with unknown companies
+              continue;
             }
 
             const company_id = companyRows[0].id;
 
+            // Insert or update share
             await pool.query(
-              `INSERT INTO unlisted_shares 
-                (company_id, price, quantity, min_lot_size, min_investment, depository)
-               VALUES ($1, $2, $3, $4, $5, $6)
-               ON CONFLICT (company_id)
-               DO UPDATE SET 
+              `INSERT INTO unlisted_shares
+                (company_id, price, quantity, min_lot_size, min_investment, depository, createdat, updatedat)
+               VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
+               ON CONFLICT (company_id) 
+               DO UPDATE SET
                  price = EXCLUDED.price,
                  quantity = EXCLUDED.quantity,
                  min_lot_size = EXCLUDED.min_lot_size,
@@ -158,7 +161,7 @@ export const uploadSharesCSV = async (req, res) => {
             );
           }
 
-          // Delete CSV after processing
+          // Remove CSV after processing
           fs.unlinkSync(req.file.path);
 
           res.json({ message: "CSV uploaded and shares updated successfully" });
@@ -169,4 +172,3 @@ export const uploadSharesCSV = async (req, res) => {
       });
   });
 };
-
