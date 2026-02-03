@@ -18,26 +18,42 @@ const getAllCompanies = async (req, res) => {
 /* ===============================
    ADD company
 ================================ */
-const addCompany = async (req, res) => {
+export const addCompany = async (req, res) => {
   try {
-    const { name, sector } = req.body;
+    const { name, sector, price, min_investment, available_shares, status } = req.body;
 
     if (!name) {
       return res.status(400).json({ message: "Company name is required" });
     }
 
-    await pool.query(
-      `INSERT INTO unlisted_companies (name, sector, createdAt, updatedAt)
-       VALUES ($1, $2, NOW(), NOW())`,
-      [name, sector || null]
+    const result = await pool.query(
+      `INSERT INTO unlisted_companies 
+       (name, sector, price, min_investment, available_shares, status, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
+       RETURNING *`,
+      [
+        name,
+        sector || null,
+        price || 0,
+        min_investment || 0,
+        available_shares || 0,
+        status || 'ACTIVE'
+      ]
     );
 
-    res.status(201).json({ message: "Company added successfully" });
-  } catch (err) {
-    console.error("ADD COMPANY ERROR:", err);
-    res.status(500).json({ message: "Failed to add company" });
+    res.status(201).json({
+      success: true,
+      message: "Company added successfully",
+      data: result.rows[0]
+    });
+
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Server error" });
   }
 };
+
+
 
 /* ===============================
    UPDATE company
@@ -54,7 +70,7 @@ const updateCompany = async (req, res) => {
       `UPDATE unlisted_companies
        SET name = $1,
            sector = $2,
-           updatedAt = NOW()
+           updatedat = NOW()
        WHERE id = $3`,
       [name, sector || null, id]
     );
@@ -99,7 +115,6 @@ const deleteCompany = async (req, res) => {
 
 export {
   getAllCompanies,
-  addCompany,
   updateCompany,
   deleteCompany
 };
