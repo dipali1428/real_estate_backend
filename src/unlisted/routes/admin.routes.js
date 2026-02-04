@@ -33,27 +33,10 @@ import {
   uploadSharesCSV,
 } from "../controllers/adminController/adminShares.controller.js";
 
-// Analytics
-import {
-  getSharesSummary,
-  getRecentTransactions,
-  getPendingShareUpdates,
-  bulkApproveShares,
-  bulkDeleteCompanies,
-  getPendingTransactionAlerts,
-  getHighInvestmentShares,
-  getShareUpdateLogs,
-  getTransactionLogs,
-  exportSharesCSV,
-  exportTransactionsCSV,
-  filterShares,
-  filterTransactions,
-} from "../controllers/adminController/adminAnalytics.controller.js";
-
 // User Portfolio
 import { getUserPortfolio } from "../controllers/adminController/adminUserPortfolio.controller.js";
 
-// ✅ KYC (FIXED IMPORTS)
+// ✅ KYC
 import {
   getAllKycRequests,
   getUserKycByUserId,
@@ -61,6 +44,7 @@ import {
   rejectKyc,
 } from "../controllers/adminController/adminKyc.controller.js";
 
+// Orders
 import {
   getAllOrders,
   getPendingOrders,
@@ -73,18 +57,12 @@ const router = express.Router();
 /* ===========================
    TEST
 =========================== */
-router.get("/test", (req, res) => {
-  res.send("Admin routes working ✅");
-});
+router.get("/test", (req, res) => res.send("Admin routes working ✅"));
 
 /* ===========================
    DASHBOARD
 =========================== */
-router.get(
-  "/dashboard",
-  unlistedAuth(["UNLISTED_ADMIN"]),
-  adminDashboard
-);
+router.get("/dashboard", unlistedAuth(["UNLISTED_ADMIN"]), adminDashboard);
 
 /* ===========================
    COMPANIES
@@ -118,92 +96,41 @@ router.delete("/shares/delete", unlistedAuth(["UNLISTED_ADMIN"]), deleteShare);
 router.post("/shares/upload-csv", unlistedAuth(["UNLISTED_ADMIN"]), uploadSharesCSV);
 
 /* ===========================
-   ANALYTICS
-=========================== */
-router.get("/shares/summary", unlistedAuth(["UNLISTED_ADMIN"]), getSharesSummary);
-router.get("/transactions/recent", unlistedAuth(["UNLISTED_ADMIN"]), getRecentTransactions);
-router.get("/shares/pending-updates", unlistedAuth(["UNLISTED_ADMIN"]), getPendingShareUpdates);
-
-/* ===========================
-   BULK
-=========================== */
-router.post("/shares/bulk-approve", unlistedAuth(["UNLISTED_ADMIN"]), bulkApproveShares);
-router.post("/companies/bulk-delete", unlistedAuth(["UNLISTED_ADMIN"]), bulkDeleteCompanies);
-
-/* ===========================
-   ALERTS
-=========================== */
-router.get("/alerts/pending-transactions", unlistedAuth(["UNLISTED_ADMIN"]), getPendingTransactionAlerts);
-router.get("/alerts/high-investment", unlistedAuth(["UNLISTED_ADMIN"]), getHighInvestmentShares);
-
-/* ===========================
-   LOGS
-=========================== */
-router.get("/logs/shares", unlistedAuth(["UNLISTED_ADMIN"]), getShareUpdateLogs);
-router.get("/logs/transactions", unlistedAuth(["UNLISTED_ADMIN"]), getTransactionLogs);
-
-/* ===========================
-   EXPORT
-=========================== */
-router.get("/shares/export", unlistedAuth(["UNLISTED_ADMIN"]), exportSharesCSV);
-router.get("/transactions/export", unlistedAuth(["UNLISTED_ADMIN"]), exportTransactionsCSV);
-
-/* ===========================
-   FILTER
-=========================== */
-router.get("/shares/filter", unlistedAuth(["UNLISTED_ADMIN"]), filterShares);
-router.get("/transactions/filter", unlistedAuth(["UNLISTED_ADMIN"]), filterTransactions);
-
-/* ===========================
    USER PORTFOLIO
 =========================== */
 router.get("/user/portfolio", unlistedAuth(["UNLISTED_ADMIN"]), getUserPortfolio);
 
 /* ===========================
-   ✅ KYC (FINAL & CORRECT)
+   ✅ KYC
 =========================== */
 router.get("/kyc", unlistedAuth(["UNLISTED_ADMIN"]), getAllKycRequests);
+router.get("/kyc/:userId", unlistedAuth(["UNLISTED_ADMIN"]), getUserKycByUserId);
+router.put("/kyc/:userId/approve", unlistedAuth(["UNLISTED_ADMIN"]), approveKyc);
+router.put("/kyc/:userId/reject", unlistedAuth(["UNLISTED_ADMIN"]), rejectKyc);
 
-router.get(
-  "/kyc/:userId",
-  unlistedAuth(["UNLISTED_ADMIN"]),
-  getUserKycByUserId
-);
+/* ===========================
+   ORDERS
+=========================== */
+router.get("/orders", unlistedAuth(["UNLISTED_ADMIN"]), getAllOrders);
+router.get("/orders/pending", unlistedAuth(["UNLISTED_ADMIN"]), getPendingOrders);
+router.put("/orders/:orderId/approve", unlistedAuth(["UNLISTED_ADMIN"]), approveOrder);
+router.put("/orders/:orderId/reject", unlistedAuth(["UNLISTED_ADMIN"]), rejectOrder);
 
-router.put(
-  "/kyc/:userId/approve",
-  unlistedAuth(["UNLISTED_ADMIN"]),
-  approveKyc
-);
-
-router.put(
-  "/kyc/:userId/reject",
-  unlistedAuth(["UNLISTED_ADMIN"]),
-  rejectKyc
-);
-
-router.get(
-  "/orders",
-  unlistedAuth(["UNLISTED_ADMIN"]),
-  getAllOrders
-);
-
-router.get(
-  "/orders/pending",
-  unlistedAuth(["UNLISTED_ADMIN"]),
-  getPendingOrders
-);
-
-router.put(
-  "/orders/:orderId/approve",
-  unlistedAuth(["UNLISTED_ADMIN"]),
-  approveOrder
-);
-
-router.put(
-  "/orders/:orderId/reject",
-  unlistedAuth(["UNLISTED_ADMIN"]),
-  rejectOrder
-);
+router.post("/logout", unlistedAuth(["UNLISTED_ADMIN"]), (req, res) => {
+  try {
+    // For JWT, logout is mostly frontend action (delete token)
+    // Optionally, you can implement a blacklist if required
+    res.json({
+      success: true,
+      message: "Logout successful. Please delete the token on client side.",
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      success: false,
+      message: "Logout failed",
+    });
+  }
+});
 
 export default router;

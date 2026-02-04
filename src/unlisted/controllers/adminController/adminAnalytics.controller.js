@@ -286,3 +286,50 @@ export const filterTransactions = async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 };
+/* ===========================
+   BUY / SELL TRENDS
+   For charts in frontend
+=========================== */
+export const getBuySellTrends = async (req, res) => {
+  try {
+    // Group transactions by date and type
+    const result = await pool.query(`
+      SELECT 
+        DATE(createdat) AS date,
+        type AS transaction_type,
+        SUM(quantity * s.price) AS total_amount
+      FROM unlisted_transactions t
+      JOIN unlisted_shares s ON s.id = t.share_id
+      GROUP BY DATE(createdat), type
+      ORDER BY DATE(createdat) ASC
+    `);
+
+    // Transform into frontend-friendly format
+    const trends = {};
+    result.rows.forEach(row => {
+      const date = row.date.toISOString().split('T')[0];
+      if (!trends[date]) trends[date] = { BUY: 0, SELL: 0 };
+      trends[date][row.transaction_type.toUpperCase()] = Number(row.total_amount);
+    });
+
+    res.json(trends);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message });
+  }
+};
+export const getSharePriceTrends = async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT DATE(createdat) AS date,
+             AVG(price) AS avg_price
+      FROM unlisted_shares
+      GROUP BY DATE(createdat)
+      ORDER BY DATE(createdat) ASC
+    `);
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message });
+  }
+};

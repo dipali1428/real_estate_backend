@@ -1,84 +1,99 @@
 import pool from "../../../config/db.js";
 
-/**
- * Get all orders (Admin)
- */
+/* ===========================
+   GET ALL ORDERS
+=========================== */
 export const getAllOrders = async (req, res) => {
   try {
-    const { rows } = await pool.query(`
-      SELECT
-        o.*,
-        u.email,
-        c.company_name
+    const result = await pool.query(`
+      SELECT 
+        o.id AS order_id,
+        u.name AS user_name,
+        c.name AS company_name,
+        o.quantity,
+        o.status,
+        o.created_at,
+        o.updated_at
       FROM orders o
-      JOIN users u ON u.id = o.user_id
-      JOIN companies c ON c.id = o.company_id
+      JOIN unlisted_users u ON u.id = o.user_id
+      JOIN unlisted_companies c ON c.id = o.company_id
       ORDER BY o.created_at DESC
     `);
-
-    res.json({ success: true, data: rows });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ success: false });
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message });
   }
 };
 
-/**
- * Get pending orders
- */
+
+/* ===========================
+   GET PENDING ORDERS
+=========================== */
 export const getPendingOrders = async (req, res) => {
-  const { rows } = await pool.query(`
-    SELECT *
-    FROM orders
-    WHERE status = 'PENDING'
-    ORDER BY created_at DESC
-  `);
+  try {
+    const result = await pool.query(`
+      SELECT 
+        o.id AS order_id,
+        u.name AS user_name,
+        c.name AS company_name,
+        s.price AS share_price,
+        o.quantity,
+        o.type AS order_type,
+        o.status,
+        o.created_at,
+        o.updated_at
+      FROM orders o
+      JOIN unlisted_users u ON u.id = o.user_id
+      JOIN unlisted_shares s ON s.id = o.share_id
+      JOIN unlisted_companies c ON c.id = s.company_id
+      WHERE o.status = 'PENDING'
+      ORDER BY o.createdat DESC
+    `);
 
-  res.json({ success: true, data: rows });
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message });
+  }
 };
 
-/**
- * Approve order
- */
+/* ===========================
+   APPROVE ORDER
+=========================== */
 export const approveOrder = async (req, res) => {
-  const { orderId } = req.params;
+  try {
+    const { orderId } = req.params;
+    if (!orderId) return res.status(400).json({ message: "Order ID is required" });
 
-  await pool.query(
-    `
-    UPDATE orders
-    SET status = 'APPROVED',
-        updated_at = NOW()
-    WHERE id = $1
-    `,
-    [orderId]
-  );
+    await pool.query(
+      `UPDATE orders SET status='APPROVED', updatedat=NOW() WHERE id=$1`,
+      [orderId]
+    );
 
-  res.json({
-    success: true,
-    message: "Order approved successfully",
-  });
+    res.json({ message: "Order approved successfully" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message });
+  }
 };
 
-/**
- * Reject order
- */
+/* ===========================
+   REJECT ORDER
+=========================== */
 export const rejectOrder = async (req, res) => {
-  const { orderId } = req.params;
-  const { reason } = req.body;
+  try {
+    const { orderId } = req.params;
+    if (!orderId) return res.status(400).json({ message: "Order ID is required" });
 
-  await pool.query(
-    `
-    UPDATE orders
-    SET status = 'REJECTED',
-        rejection_reason = $2,
-        updated_at = NOW()
-    WHERE id = $1
-    `,
-    [orderId, reason]
-  );
+    await pool.query(
+      `UPDATE orders SET status='REJECTED', updatedat=NOW() WHERE id=$1`,
+      [orderId]
+    );
 
-  res.json({
-    success: true,
-    message: "Order rejected successfully",
-  });
+    res.json({ message: "Order rejected successfully" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message });
+  }
 };
