@@ -14,6 +14,7 @@ import {
   getClientDetails,
   getSignedUrl,
   verifyPanAndUpdateProfile,
+  verifyBankPennyDrop,
 } from "../../controllers/DsaController/dsaController.js";
 import { uploadAndCompress } from "../../middleware/uploadAndCompress.js";
 import {
@@ -42,10 +43,12 @@ router.post("/create-referral-lead", authenticateToken, requireDsa, createReferr
 router.post("/create-detail-lead", authenticateToken, requireDsa, createDetailLead);
 router.get("/detail-lead/:leadId/all-documents", authenticateToken, requireDsa, getAllDocuments);
 router.post("/detail-leads/:leadId/documents", authenticateToken, uploadAndCompress, uploadDetailLeadDocument);
-router.get("/detail-lead-documents/:documentId/signed-url",authenticateToken,getSignedUrl);
+router.get("/detail-lead-documents/:documentId/signed-url", authenticateToken, getSignedUrl);
 router.get("/all-client-detail", authenticateToken, requireDsa, getClientDetails)
 
 router.get("/get-assigned-rm", authenticateToken, requireDsa, getAssignedRMForDSA);
 
-router.post("/verify-pan",authenticateToken,requireDsa,verifyPanAndUpdateProfile);
+router.post("/verify-pan", authenticateToken, requireDsa, verifyPanAndUpdateProfile);
+
+router.post("/verify-bank", authenticateToken, requireDsa, verifyBankPennyDrop);
 export default router;

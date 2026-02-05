@@ -21,6 +21,7 @@ import {
   assignDSAToRM,
   addRoleUser,
   getCibilRequests,
+  getAllDetailLeads,
 } from "../../controllers/AdminController/adminController.js";
 
 import { uploadCSV } from "../../middleware/uploadCSVMiddleware.js";
@@ -56,12 +57,7 @@ router.get("/tickets", authenticateToken, requireAdmin, getAllTickets);
 router.put("/tickets/:id/solve", authenticateToken, requireAdmin, solveTicket);
 
 // ✅ Get Unassigned DSAs
-router.get(
-  "/unassigned-dsas",
-  authenticateToken,
-  requireAdmin,
-  getUnassignedDSAs
-);
+router.get("/unassigned-dsas", authenticateToken, requireAdmin, getUnassignedDSAs);
 
 // ✅ Get RM List
 router.get("/rmlist", authenticateToken, requireAdmin, getRMList);
@@ -77,4 +73,6 @@ router.post("/upload-users-csv", authenticateToken, uploadCSV.single('file'), up
 
 // ✅ Get CIBIL Requests
 router.get("/get-cibil-request", authenticateToken, requireAdmin, getCibilRequests);
+
+router.get("/get-all-detail-leads", authenticateToken, requireAdmin, getAllDetailLeads);
 export default router;

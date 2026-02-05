@@ -6,7 +6,7 @@ import crypto from "crypto";
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
+  limits: { fileSize: 30 * 1024 * 1024 }, // 30MB
 });
 
 export const uploadAndCompress = upload.array("documents");
@@ -28,7 +28,7 @@ export const compressAndUploadToS3 = async (
   if (isImage) {
     finalBuffer = await sharp(file.buffer)
       .resize({ width: 1200, withoutEnlargement: true })
-      .jpeg({ quality: 70 })
+      .jpeg({ quality: 50 })
       .toBuffer();
 
     contentType = "image/jpeg";

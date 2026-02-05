@@ -155,7 +155,7 @@ export const updateRoleUser = async (req, res) => {
     // 🧩 Check if user exists
     const existingUser = await pool.query(
       "SELECT id FROM tbl_registeredusers WHERE id = $1",
-      [id]
+      [id],
     );
 
     if (existingUser.rows.length === 0) {
@@ -807,7 +807,7 @@ export const assignDSAToRM = async (req, res) => {
     SET referred_by_rm = $1
     WHERE id = $2 AND role = 'DSA'
     `,
-    [rm_id, dsa_id]
+    [rm_id, dsa_id],
   );
 
   res.json({
@@ -856,7 +856,7 @@ export const addRoleUser = async (req, res) => {
       !password ||
       !role ||
       !department ||
-      !sub_category 
+      !sub_category
     ) {
       return res.status(400).json({
         success: false,
@@ -950,4 +950,28 @@ export const getCibilRequests = async (req, res) => {
       message: "Internal server error",
     });
   }
+};
+
+// 🔹 GET UNASSIGNED DSAs (ADMIN ONLY)
+export const getAllDetailLeads = async (req, res) => {
+  const role = req.user?.role;
+
+  if (!role || role !== "ADMIN") {
+    return res.status(403).json({
+      success: false,
+      message: "Access denied.",
+    });
+  }
+
+  const query = `
+    SELECT * FROM tbl_detail_leads ORDER BY id DESC;
+  `;
+
+  const { rows } = await pool.query(query);
+
+  res.json({
+    success: true,
+    count: rows.length,
+    detail_leads: rows,
+  });
 };
