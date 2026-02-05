@@ -4,7 +4,7 @@ import pool from "../../../config/db.js";
    GET ALL ORDERS
 =========================== */
 export const getAllOrders = async (req, res) => {
-  try {
+   try {
     const result = await pool.query(`
       SELECT 
         o.id AS order_id,
@@ -20,7 +20,7 @@ export const getAllOrders = async (req, res) => {
       ORDER BY o.created_at DESC
     `);
     res.json(result.rows);
-  } catch (err) {
+ } catch (err) {
     console.error(err);
     res.status(500).json({ error: err.message });
   }
@@ -33,30 +33,27 @@ export const getAllOrders = async (req, res) => {
 export const getPendingOrders = async (req, res) => {
   try {
     const result = await pool.query(`
-      SELECT 
-        o.id AS order_id,
-        u.name AS user_name,
-        c.name AS company_name,
-        s.price AS share_price,
+      SELECT
+        o.id,
+        o.user_id,
+        o.company_id,
+        o.order_type,
         o.quantity,
-        o.type AS order_type,
+        o.price,
         o.status,
-        o.created_at,
-        o.updated_at
+        o.created_at
       FROM orders o
-      JOIN unlisted_users u ON u.id = o.user_id
-      JOIN unlisted_shares s ON s.id = o.share_id
-      JOIN unlisted_companies c ON c.id = s.company_id
       WHERE o.status = 'PENDING'
-      ORDER BY o.createdat DESC
+      ORDER BY o.created_at DESC
     `);
 
     res.json(result.rows);
   } catch (err) {
-    console.error(err);
+    console.error("GET PENDING ORDERS ERROR:", err);
     res.status(500).json({ error: err.message });
   }
 };
+
 
 /* ===========================
    APPROVE ORDER

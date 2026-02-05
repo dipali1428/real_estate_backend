@@ -42,7 +42,7 @@ export const getUserKycByUserId = async (req, res) => {
         u.email,
         u.name
       FROM user_kyc uk
-      JOIN users u ON u.id = uk.user_id
+      JOIN unlisted_users u ON u.id = uk.user_id
       WHERE uk.user_id = $1
       `,
       [userId]

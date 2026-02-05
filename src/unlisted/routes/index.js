@@ -1,5 +1,4 @@
 import express from "express";
-
 import unlistedAuthRoutes from "./unlistedAuth.routes.js";
 import unlistedAdminRoutes from "./admin.routes.js";
 import unlistedUserRoutes from "./user.routes.js";

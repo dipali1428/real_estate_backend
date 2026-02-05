@@ -28,7 +28,7 @@ export const addCompany = async (req, res) => {
 
     const result = await pool.query(
       `INSERT INTO unlisted_companies 
-       (name, sector, price, min_investment, available_shares, status, "createdAt", "updatedAt")
+       (name, sector, price, min_investment, available_shares, status, "createdat", "updatedat")
        VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
        RETURNING *`,
       [
@@ -113,8 +113,8 @@ const deleteCompany = async (req, res) => {
   }
 };
 
-export {
-  getAllCompanies,
+export {  getAllCompanies,
   updateCompany,
   deleteCompany
+
 };
