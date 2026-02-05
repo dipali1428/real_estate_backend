@@ -67,7 +67,7 @@ export const approveOrder = async (req, res) => {
     if (!orderId) return res.status(400).json({ message: "Order ID is required" });
 
     await pool.query(
-      `UPDATE orders SET status='APPROVED', updatedat=NOW() WHERE id=$1`,
+      `UPDATE orders SET status='APPROVED', updated_at=NOW() WHERE id=$1`,
       [orderId]
     );
 
@@ -87,7 +87,7 @@ export const rejectOrder = async (req, res) => {
     if (!orderId) return res.status(400).json({ message: "Order ID is required" });
 
     await pool.query(
-      `UPDATE orders SET status='REJECTED', updatedat=NOW() WHERE id=$1`,
+      `UPDATE orders SET status='REJECTED', updated_at=NOW() WHERE id=$1`,
       [orderId]
     );
 
