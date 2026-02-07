@@ -31,6 +31,7 @@ import {
   addShare,
   updateShare,
   deleteShare,
+  uploadSharesBulkInsert,
   uploadSharesCSV,
 } from "../controllers/adminController/adminShares.controller.js";
 
@@ -52,6 +53,11 @@ import {
   approveOrder,
   rejectOrder,
 } from "../controllers/adminController/adminOrders.controller.js";
+import { uploadSharesPdfAndUpdate } from
+  "../controllers/adminController/adminSharesPdf.controller.js";
+
+
+
 
 const router = express.Router();
 
@@ -100,7 +106,16 @@ router.post("/shares/add", authenticateToken, requireUnlistedAdmin, addShare);
 router.put("/shares/update", authenticateToken, requireUnlistedAdmin, updateShare);
 router.delete("/shares/delete", authenticateToken, requireUnlistedAdmin, deleteShare);
 router.post("/shares/upload-csv", authenticateToken, requireUnlistedAdmin, uploadSharesCSV);
+router.post("/shares/bulk-import", authenticateToken, requireUnlistedAdmin, uploadSharesBulkInsert);
 
+
+
+router.post(
+  "/shares/upload-pdf",
+  authenticateToken,
+  requireUnlistedAdmin,
+  uploadSharesPdfAndUpdate
+);
 /* ===========================
    USER PORTFOLIO
 =========================== */
