@@ -1,5 +1,6 @@
 import express from "express";
-import unlistedAuth from "../middleware/unlistedAuth.middleware.js";
+import { authenticateToken } from "../../middleware/authMiddleware.js";
+import { requireUnlistedAdmin } from "../../middleware/roleMiddleware.js";
 
 // Dashboard
 import adminDashboard from "../controllers/adminController/adminDashboard.controller.js";
@@ -36,7 +37,7 @@ import {
 // User Portfolio
 import { getUserPortfolio } from "../controllers/adminController/adminUserPortfolio.controller.js";
 
-// ✅ KYC
+// KYC
 import {
   getAllKycRequests,
   getUserKycByUserId,
@@ -62,75 +63,73 @@ router.get("/test", (req, res) => res.send("Admin routes working ✅"));
 /* ===========================
    DASHBOARD
 =========================== */
-router.get("/dashboard", unlistedAuth(["UNLISTED_ADMIN"]), adminDashboard);
+router.get(
+  "/dashboard",
+  authenticateToken,
+  requireUnlistedAdmin,
+  adminDashboard
+);
 
 /* ===========================
    COMPANIES
 =========================== */
-router.get("/companies", unlistedAuth(["UNLISTED_ADMIN"]), getAllCompanies);
-router.post("/companies/add", unlistedAuth(["UNLISTED_ADMIN"]), addCompany);
-router.put("/companies/update", unlistedAuth(["UNLISTED_ADMIN"]), updateCompany);
-router.delete("/companies/delete", unlistedAuth(["UNLISTED_ADMIN"]), deleteCompany);
+router.get("/companies", authenticateToken, requireUnlistedAdmin, getAllCompanies);
+router.post("/companies/add", authenticateToken, requireUnlistedAdmin, addCompany);
+router.put("/companies/update", authenticateToken, requireUnlistedAdmin, updateCompany);
+router.delete("/companies/delete", authenticateToken, requireUnlistedAdmin, deleteCompany);
 
 /* ===========================
    USERS
 =========================== */
-router.get("/users", unlistedAuth(["UNLISTED_ADMIN"]), getAllUsers);
+router.get("/users", authenticateToken, requireUnlistedAdmin, getAllUsers);
 
 /* ===========================
    TRANSACTIONS
 =========================== */
-router.get("/transactions", unlistedAuth(["UNLISTED_ADMIN"]), getAllTransactions);
-router.get("/transactions/pending", unlistedAuth(["UNLISTED_ADMIN"]), getPendingTransactions);
-router.post("/transactions/add", unlistedAuth(["UNLISTED_ADMIN"]), addTransaction);
-router.post("/transactions/approve", unlistedAuth(["UNLISTED_ADMIN"]), approveTransaction);
-router.post("/transactions/reject", unlistedAuth(["UNLISTED_ADMIN"]), rejectTransaction);
+router.get("/transactions", authenticateToken, requireUnlistedAdmin, getAllTransactions);
+router.get("/transactions/pending", authenticateToken, requireUnlistedAdmin, getPendingTransactions);
+router.post("/transactions/add", authenticateToken, requireUnlistedAdmin, addTransaction);
+router.post("/transactions/approve", authenticateToken, requireUnlistedAdmin, approveTransaction);
+router.post("/transactions/reject", authenticateToken, requireUnlistedAdmin, rejectTransaction);
 
 /* ===========================
    SHARES
 =========================== */
-router.get("/shares", unlistedAuth(["UNLISTED_ADMIN"]), getAllShares);
-router.post("/shares/add", unlistedAuth(["UNLISTED_ADMIN"]), addShare);
-router.put("/shares/update", unlistedAuth(["UNLISTED_ADMIN"]), updateShare);
-router.delete("/shares/delete", unlistedAuth(["UNLISTED_ADMIN"]), deleteShare);
-router.post("/shares/upload-csv", unlistedAuth(["UNLISTED_ADMIN"]), uploadSharesCSV);
+router.get("/shares", authenticateToken, requireUnlistedAdmin, getAllShares);
+router.post("/shares/add", authenticateToken, requireUnlistedAdmin, addShare);
+router.put("/shares/update", authenticateToken, requireUnlistedAdmin, updateShare);
+router.delete("/shares/delete", authenticateToken, requireUnlistedAdmin, deleteShare);
+router.post("/shares/upload-csv", authenticateToken, requireUnlistedAdmin, uploadSharesCSV);
 
 /* ===========================
    USER PORTFOLIO
 =========================== */
-router.get("/user/portfolio", unlistedAuth(["UNLISTED_ADMIN"]), getUserPortfolio);
+router.get("/user/portfolio", authenticateToken, requireUnlistedAdmin, getUserPortfolio);
 
 /* ===========================
-   ✅ KYC
+   KYC
 =========================== */
-router.get("/kyc", unlistedAuth(["UNLISTED_ADMIN"]), getAllKycRequests);
-router.get("/kyc/:userId", unlistedAuth(["UNLISTED_ADMIN"]), getUserKycByUserId);
-router.put("/kyc/:userId/approve", unlistedAuth(["UNLISTED_ADMIN"]), approveKyc);
-router.put("/kyc/:userId/reject", unlistedAuth(["UNLISTED_ADMIN"]), rejectKyc);
+router.get("/kyc", authenticateToken, requireUnlistedAdmin, getAllKycRequests);
+router.get("/kyc/:userId", authenticateToken, requireUnlistedAdmin, getUserKycByUserId);
+router.put("/kyc/:userId/approve", authenticateToken, requireUnlistedAdmin, approveKyc);
+router.put("/kyc/:userId/reject", authenticateToken, requireUnlistedAdmin, rejectKyc);
 
 /* ===========================
    ORDERS
 =========================== */
-router.get("/orders", unlistedAuth(["UNLISTED_ADMIN"]), getAllOrders);
-router.get("/orders/pending", unlistedAuth(["UNLISTED_ADMIN"]), getPendingOrders);
-router.put("/orders/:orderId/approve", unlistedAuth(["UNLISTED_ADMIN"]), approveOrder);
-router.put("/orders/:orderId/reject", unlistedAuth(["UNLISTED_ADMIN"]), rejectOrder);
+router.get("/orders", authenticateToken, requireUnlistedAdmin, getAllOrders);
+router.get("/orders/pending", authenticateToken, requireUnlistedAdmin, getPendingOrders);
+router.put("/orders/:orderId/approve", authenticateToken, requireUnlistedAdmin, approveOrder);
+router.put("/orders/:orderId/reject", authenticateToken, requireUnlistedAdmin, rejectOrder);
 
-router.post("/logout", unlistedAuth(["UNLISTED_ADMIN"]), (req, res) => {
-  try {
-    // For JWT, logout is mostly frontend action (delete token)
-    // Optionally, you can implement a blacklist if required
-    res.json({
-      success: true,
-      message: "Logout successful. Please delete the token on client side.",
-    });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({
-      success: false,
-      message: "Logout failed",
-    });
-  }
+/* ===========================
+   LOGOUT
+=========================== */
+router.post("/logout", authenticateToken, requireUnlistedAdmin, (req, res) => {
+  res.json({
+    success: true,
+    message: "Logout successful. Please delete the token on client side.",
+  });
 });
 
 export default router;

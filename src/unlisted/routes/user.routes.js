@@ -1,5 +1,5 @@
 import express from "express";
-import unlistedAuth from "../middleware/unlistedAuth.middleware.js";
+import { authenticateToken } from "../../middleware/authMiddleware.js";
 
 // Controllers
 import userDashboard from "../controllers/userController/userDashboard.controller.js";
@@ -28,37 +28,37 @@ const router = express.Router();
 // ==========================
 // DASHBOARD
 // ==========================
-router.get("/dashboard", unlistedAuth(["UNLISTED_USER"]), userDashboard);
+router.get("/dashboard", authenticateToken, userDashboard);
 
 // ==========================
 // PORTFOLIO
 // ==========================
-router.get("/portfolio", unlistedAuth(["UNLISTED_USER"]), userPortfolio);
+router.get("/portfolio", authenticateToken, userPortfolio);
 
 // ==========================
 // TRANSACTIONS
 // ==========================
-router.get("/transactions", unlistedAuth(["UNLISTED_USER"]), userTransactions);
-router.get("/transactions/filter", unlistedAuth(["UNLISTED_USER"]), filterTransactions);
+router.get("/transactions", authenticateToken, userTransactions);
+router.get("/transactions/filter", authenticateToken, filterTransactions);
 
 // ==========================
 // COMPANIES
 // ==========================
-router.get("/companies", unlistedAuth(["UNLISTED_USER"]), getAllCompanies);
+router.get("/companies", authenticateToken, getAllCompanies);
 
 // ==========================
 // PROFILE
 // ==========================
-router.get("/profile", unlistedAuth(["UNLISTED_USER"]), userProfile);
+router.get("/profile", authenticateToken, userProfile);
 
 // ==========================
 // KYC
 // ==========================
-router.get("/kyc", unlistedAuth(["UNLISTED_USER"]), getUserKyc);
+router.get("/kyc", authenticateToken, getUserKyc);
 
 router.post(
   "/kyc",
-  unlistedAuth(["UNLISTED_USER"]),
+  authenticateToken,
   kycUpload.fields([
     { name: "pan", maxCount: 1 },
     { name: "id_proof", maxCount: 1 },
@@ -71,27 +71,18 @@ router.post(
 // ==========================
 // ORDERS (BUY / SELL)
 // ==========================
-router.post("/orders/buy", unlistedAuth(["UNLISTED_USER"]), placeBuyOrder);
-router.post("/orders/sell", unlistedAuth(["UNLISTED_USER"]), placeSellOrder);
-router.get("/orders", unlistedAuth(["UNLISTED_USER"]), getUserOrders);
+router.post("/orders/buy", authenticateToken, placeBuyOrder);
+router.post("/orders/sell", authenticateToken, placeSellOrder);
+router.get("/orders", authenticateToken, getUserOrders);
+
 // ==========================
 // LOGOUT
 // ==========================
-router.post("/logout", unlistedAuth(["UNLISTED_USER"]), (req, res) => {
-  try {
-    // For JWT, logout is mostly frontend action (delete token)
-    // Optionally, you can implement a blacklist if required
-    res.json({
-      success: true,
-      message: "Logout successful. Please delete the token on client side.",
-    });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({
-      success: false,
-      message: "Logout failed",
-    });
-  }
+router.post("/logout", authenticateToken, (req, res) => {
+  res.json({
+    success: true,
+    message: "Logout successful. Please delete the token on client side.",
+  });
 });
 
 export default router;

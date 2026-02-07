@@ -56,35 +56,67 @@ export const addCompany = async (req, res) => {
 
 
 /* ===============================
-   UPDATE company
+   UPDATE company (ALL FIELDS)
 ================================ */
 const updateCompany = async (req, res) => {
   try {
-    const { id, name, sector } = req.body;
+    const {
+      id,
+      name,
+      sector,
+      price,
+      min_investment,
+      available_shares,
+      status
+    } = req.body;
 
     if (!id || !name) {
-      return res.status(400).json({ message: "ID and name are required" });
+      return res.status(400).json({
+        message: "ID and name are required"
+      });
     }
 
     const result = await pool.query(
       `UPDATE unlisted_companies
        SET name = $1,
            sector = $2,
+           price = $3,
+           min_investment = $4,
+           available_shares = $5,
+           status = $6,
            updatedat = NOW()
-       WHERE id = $3`,
-      [name, sector || null, id]
+       WHERE id = $7
+       RETURNING *`,
+      [
+        name,
+        sector || null,
+        price ?? 0,
+        min_investment ?? 0,
+        available_shares ?? 0,
+        status || "ACTIVE",
+        id
+      ]
     );
 
     if (result.rowCount === 0) {
-      return res.status(404).json({ message: "Company not found" });
+      return res.status(404).json({
+        message: "Company not found"
+      });
     }
 
-    res.json({ message: "Company updated successfully" });
+    res.json({
+      message: "Company updated successfully",
+      company: result.rows[0]
+    });
+
   } catch (err) {
     console.error("UPDATE COMPANY ERROR:", err);
-    res.status(500).json({ message: "Failed to update company" });
+    res.status(500).json({
+      message: "Failed to update company"
+    });
   }
 };
+
 
 /* ===============================
    DELETE company

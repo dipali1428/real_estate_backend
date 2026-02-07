@@ -141,10 +141,11 @@ export const registerPartner = async (req, res) => {
       confirm_password,
       rm_referral,
       registerToken, // ✅ must come from verify OTP API
+      role,
     } = req.body;
 
    // Basic validation
-   if (!name || !email || !mobile || !password || !confirm_password)
+   if (!name || !email || !mobile || !password || !confirm_password || !role)
     return res.status(400).json({ message: "All fields are required." });
 
     if (password !== confirm_password)
@@ -216,8 +217,8 @@ export const registerPartner = async (req, res) => {
 
     // ✅ No adv_id in query — PostgreSQL trigger handles it
     const insertQuery = `
-      INSERT INTO tbl_registeredusers (name, email, mobile, password, referred_by_rm)
-      VALUES ($1, $2, $3, $4, $5)
+      INSERT INTO tbl_registeredusers (name, email, mobile, password, referred_by_rm, role)
+      VALUES ($1, $2, $3, $4, $5, $6)
       RETURNING id, adv_id, name, email, mobile;
     `;
 
@@ -227,6 +228,7 @@ export const registerPartner = async (req, res) => {
       mobile,
       hashedPassword,
       referredByRM,
+      role,
     ]);
 
     const user = rows[0];

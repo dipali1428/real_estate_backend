@@ -4,6 +4,12 @@ export const requireAdmin = (req, res, next) => {
   }
   next();
 };
+export const requireUnlistedAdmin = (req, res, next) => {
+  if (req.user.role !== "UNLISTEDADMIN") {
+    return res.status(403).json({ message: "Access denied. Unlisted Admin only." });
+  }
+  next();
+};
 
 export const requireDsa = (req, res, next) => {
   if (req.user.role !== "DSA") {
