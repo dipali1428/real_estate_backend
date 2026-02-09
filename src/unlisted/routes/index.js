@@ -1,28 +1,46 @@
 import express from "express";
-import unlistedAuthRoutes from "./unlistedAuth.routes.js";
+import { authenticateToken } from "../../middleware/authMiddleware.js";
+import { requireUnlistedAdmin } from "../../middleware/roleMiddleware.js";
+
 import unlistedAdminRoutes from "./admin.routes.js";
 import unlistedUserRoutes from "./user.routes.js";
 import adminAnalyticsRoutes from "./adminAnalytics.routes.js";
 
-
 const router = express.Router();
 
 /* ===========================
-   AUTH ROUTES
+   AUTH ROUTES (NO TOKEN HERE)
 =========================== */
-router.use("/auth", unlistedAuthRoutes);
+router.use("/auth", unlistedUserRoutes); // or auth.routes.js if separate
+
+/* ===========================
+   USER ROUTES
+=========================== */
+router.use(
+  "/user",
+  authenticateToken,   // 👈 user must be logged in
+  unlistedUserRoutes
+);
 
 /* ===========================
    ADMIN ROUTES
 =========================== */
-router.use("/admin", unlistedAdminRoutes);
+router.use(
+  "/admin",
+  authenticateToken,   // 👈 FIRST
+  requireUnlistedAdmin,// 👈 SECOND
+  unlistedAdminRoutes
+);
 
 /* ===========================
-   USER ROUTES  ✅ (THIS FIXES 404)
+   ADMIN ANALYTICS
 =========================== */
-router.use("/user", unlistedUserRoutes);
-router.use("/admin/analytics", adminAnalyticsRoutes);
-
-
+router.use(
+  "/admin/analytics",
+  authenticateToken,   // 👈 FIRST
+  requireUnlistedAdmin,// 👈 SECOND
+  adminAnalyticsRoutes
+);
 
 export default router;
+

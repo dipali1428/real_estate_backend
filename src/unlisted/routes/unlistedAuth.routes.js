@@ -1,15 +1,15 @@
-import express from "express";
-import {
-  registerUnlistedUser,
-  loginUnlisted
-} from "../controllers/unlistedAuth.controller.js";
+// import express from "express";
+// import {
+//   registerUnlistedUser,
+//   loginUnlisted
+// } from "../controllers/unlistedAuth.controller.js";
 
-const router = express.Router();
+// const router = express.Router();
 
-// default unlisted user registration
-router.post("/register", registerUnlistedUser);
+// // default unlisted user registration
+// router.post("/register", registerUnlistedUser);
 
-// single login for admin + user
-router.post("/login", loginUnlisted);
+// // single login for admin + user
+// router.post("/login", loginUnlisted);
 
-export default router;
+// export default router;

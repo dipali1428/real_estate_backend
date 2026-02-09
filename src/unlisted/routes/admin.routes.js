@@ -25,15 +25,8 @@ import {
   addTransaction,
 } from "../controllers/adminController/adminTransactions.controller.js";
 
-// Shares
-import {
-  getAllShares,
-  addShare,
-  updateShare,
-  deleteShare,
-  uploadSharesBulkInsert,
-  uploadSharesCSV,
-} from "../controllers/adminController/adminShares.controller.js";
+import { getAllShares, addShare, updateShare, deleteShare, uploadShares } from "../controllers/adminController/adminShares.controller.js";
+
 
 // User Portfolio
 import { getUserPortfolio } from "../controllers/adminController/adminUserPortfolio.controller.js";
@@ -105,8 +98,9 @@ router.get("/shares", authenticateToken, requireUnlistedAdmin, getAllShares);
 router.post("/shares/add", authenticateToken, requireUnlistedAdmin, addShare);
 router.put("/shares/update", authenticateToken, requireUnlistedAdmin, updateShare);
 router.delete("/shares/delete", authenticateToken, requireUnlistedAdmin, deleteShare);
-router.post("/shares/upload-csv", authenticateToken, requireUnlistedAdmin, uploadSharesCSV);
-router.post("/shares/bulk-import", authenticateToken, requireUnlistedAdmin, uploadSharesBulkInsert);
+// router.post("/shares/upload-csv", authenticateToken, requireUnlistedAdmin, uploadSharesCSV);
+// router.post("/shares/bulk-import", authenticateToken, requireUnlistedAdmin, uploadSharesBulkInsert);
+router.post("/shares/uploadshares", authenticateToken, requireUnlistedAdmin, uploadShares);
 
 
 

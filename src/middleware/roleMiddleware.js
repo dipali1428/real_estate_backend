@@ -1,28 +1,55 @@
 export const requireAdmin = (req, res, next) => {
-  if (req.user.role !== "ADMIN") {
-    return res.status(403).json({ message: "Access denied. Admin only." });
+  if (!req.user) {
+    return res.status(401).json({ message: "Unauthorized" });
   }
+
+  if (req.user.role !== "ADMIN") {
+    return res.status(403).json({
+      message: "Access denied. Admin only."
+    });
+  }
+
   next();
 };
+
 export const requireUnlistedAdmin = (req, res, next) => {
-  if (req.user.role !== "UNLISTEDADMIN") {
-    return res.status(403).json({ message: "Access denied. Unlisted Admin only." });
+  if (!req.user) {
+    return res.status(401).json({ message: "Unauthorized" });
   }
+
+  if (req.user.role !== "UNLISTEDADMIN") {
+    return res.status(403).json({
+      message: "Access denied. Unlisted Admin only."
+    });
+  }
+
   next();
 };
 
 export const requireDsa = (req, res, next) => {
-  if (req.user.role !== "DSA") {
-    return res.status(403).json({ message: "Access denied. DSA only." });
+  if (!req.user) {
+    return res.status(401).json({ message: "Unauthorized" });
   }
+
+  if (req.user.role !== "DSA") {
+    return res.status(403).json({
+      message: "Access denied. DSA only."
+    });
+  }
+
   next();
 };
 
 export const requireDept = (req, res, next) => {
-  if (req.user.role !== "DEPARTMENTHEAD") {
-    return res
-      .status(403)
-      .json({ message: "Access denied. Department Head only." });
+  if (!req.user) {
+    return res.status(401).json({ message: "Unauthorized" });
   }
+
+  if (req.user.role !== "DEPARTMENTHEAD") {
+    return res.status(403).json({
+      message: "Access denied. Department Head only."
+    });
+  }
+
   next();
 };
