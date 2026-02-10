@@ -44,25 +44,41 @@ export const getAllShares = async (req, res) => {
 =========================== */
 export const addShare = async (req, res) => {
   try {
-    const { shares_name, logo_url, price, min_lot_size, depository_applicable } = req.body;
+    const {
+      shares_name,
+      logo_url,
+      price,
+      min_lot_size,
+      depository_applicable,
+    } = req.body;
 
-    if (!shares_name || !price || !min_lot_size) {
-      return res.status(400).json({ message: "Shares Name, Price, and Min Lot Size are required" });
+    if (!shares_name || price == null) {
+      return res
+        .status(400)
+        .json({ message: "Shares Name and Price are required" });
     }
 
     const result = await pool.query(
-      `INSERT INTO shares
-         (shares_name, logo_url, price, depository_applicable, min_lot_size, created_at, updated_at)
-       VALUES ($1,$2,$3,$4,$5,NOW(),NOW())
-       ON CONFLICT (shares_name)
-       DO UPDATE SET
-         logo_url = EXCLUDED.logo_url,
-         price = EXCLUDED.price,
-         depository_applicable = EXCLUDED.depository_applicable,
-         min_lot_size = EXCLUDED.min_lot_size,
-         updated_at = NOW()
-       RETURNING id`,
-      [shares_name, logo_url || null, price, depository_applicable || null, min_lot_size]
+      `
+      INSERT INTO shares
+        (shares_name, logo_url, price, depository_applicable, min_lot_size, created_at, updated_at)
+      VALUES ($1,$2,$3,$4,$5,NOW(),NOW())
+      ON CONFLICT (shares_name)
+      DO UPDATE SET
+        price = EXCLUDED.price,
+        logo_url = COALESCE(EXCLUDED.logo_url, shares.logo_url),
+        min_lot_size = COALESCE(EXCLUDED.min_lot_size, shares.min_lot_size),
+        depository_applicable = COALESCE(EXCLUDED.depository_applicable, shares.depository_applicable),
+        updated_at = NOW()
+      RETURNING id
+      `,
+      [
+        shares_name,
+        logo_url || null,
+        price,
+        depository_applicable || null,
+        min_lot_size || null,
+      ]
     );
 
     res.json({
@@ -81,28 +97,44 @@ export const addShare = async (req, res) => {
 export const updateShare = async (req, res) => {
   try {
     const { id } = req.params;
-    const { shares_name, logo_url, price, min_lot_size, depository_applicable } = req.body;
-
-    if (!id) return res.status(400).json({ message: "Share ID is required" });
+    const {
+      shares_name,
+      logo_url,
+      price,
+      min_lot_size,
+      depository_applicable,
+    } = req.body;
 
     const result = await pool.query(
-      `UPDATE shares SET
-         shares_name = COALESCE($1, shares_name),
-         logo_url = COALESCE($2, logo_url),
-         price = COALESCE($3, price),
-         min_lot_size = COALESCE($4, min_lot_size),
-         depository_applicable = COALESCE($5, depository_applicable),
-         updated_at = NOW()
-       WHERE id = $6
-       RETURNING *`,
-      [shares_name, logo_url, price, min_lot_size, depository_applicable, id]
+      `
+      UPDATE shares SET
+        shares_name = COALESCE($1, shares_name),
+        logo_url = COALESCE($2, logo_url),
+        price = COALESCE($3, price),
+        min_lot_size = COALESCE($4, min_lot_size),
+        depository_applicable = COALESCE($5, depository_applicable),
+        updated_at = NOW()
+      WHERE id = $6
+      RETURNING *
+      `,
+      [
+        shares_name,
+        logo_url,
+        price,
+        min_lot_size,
+        depository_applicable,
+        id,
+      ]
     );
 
     if (result.rowCount === 0) {
       return res.status(404).json({ message: "Share not found" });
     }
 
-    res.json({ message: "Share updated successfully", share: result.rows[0] });
+    res.json({
+      message: "Share updated successfully",
+      share: result.rows[0],
+    });
   } catch (err) {
     console.error("UPDATE SHARE ERROR:", err);
     res.status(500).json({ message: "Failed to update share" });
@@ -115,10 +147,9 @@ export const updateShare = async (req, res) => {
 export const deleteShare = async (req, res) => {
   try {
     const { id } = req.params;
-    if (!id) return res.status(400).json({ message: "Share ID is required" });
 
     const result = await pool.query(
-      `DELETE FROM shares WHERE id = $1 RETURNING id`,
+      "DELETE FROM shares WHERE id = $1 RETURNING id",
       [id]
     );
 
@@ -126,7 +157,7 @@ export const deleteShare = async (req, res) => {
       return res.status(404).json({ message: "Share not found" });
     }
 
-    res.json({ message: "Share deleted successfully", id: result.rows[0].id });
+    res.json({ message: "Share deleted successfully" });
   } catch (err) {
     console.error("DELETE SHARE ERROR:", err);
     res.status(500).json({ message: "Failed to delete share" });
@@ -134,60 +165,86 @@ export const deleteShare = async (req, res) => {
 };
 
 /* ===========================
-   BULK UPLOAD SHARES FROM EXCEL
+   BULK UPLOAD (ONE FILE → SHARES + HISTORY)
 =========================== */
-export const uploadShares = async (req, res) => {
+export const uploadSharesWithHistory = async (req, res) => {
   uploadFile(req, res, async (err) => {
     if (err) return res.status(400).json({ message: err.message });
-    if (!req.file) return res.status(400).json({ message: "Excel file is required" });
+    if (!req.file)
+      return res.status(400).json({ message: "Excel file is required" });
 
     try {
       const workbook = xlsx.readFile(req.file.path);
       const sheet = workbook.Sheets[workbook.SheetNames[0]];
       const rows = xlsx.utils.sheet_to_json(sheet);
 
-      let inserted = 0;
-      let updated = 0;
+      const today = new Date().toISOString().split("T")[0];
+
+      let processed = 0;
+      let historyInserted = 0;
 
       for (const rawRow of rows) {
-        const shares_name = (rawRow["Shares Name"] || rawRow["shares name"] || "").toString().trim();
-        const logo_url = rawRow["Logo URL"] || rawRow["logo url"] || null;
-        const price = Number(rawRow["Price"] || rawRow["price"] || 0);
-        const min_lot_size = Number(rawRow["Minimum Lot Size"] || rawRow["min lot size"] || 0);
+        const shares_name = (rawRow["Shares Name"] || "").toString().trim();
+        const price = Number(rawRow["Price"]);
 
-        // ✅ Preserve actual Excel value, trim, and limit length to 50 chars
-        let depository_applicable = (rawRow["Depository Applicable"] || rawRow["depository applicable"] || "").toString().trim().toUpperCase() || null;
-        if (depository_applicable && depository_applicable.length > 50) {
-          depository_applicable = depository_applicable.slice(0, 50);
-        }
+        if (!shares_name || isNaN(price)) continue;
 
-        if (!shares_name || price <= 0 || min_lot_size <= 0) continue;
+        const logo_url = rawRow["Logo URL"] || null;
+        const min_lot_size =
+          rawRow["Minimum Lot Size"] != null
+            ? Number(rawRow["Minimum Lot Size"])
+            : null;
+        const depository_applicable =
+          rawRow["Depository Applicable"] || null;
 
+        /* 1️⃣ UPSERT SHARES (MASTER SAFE) */
         const result = await pool.query(
-          `INSERT INTO shares
+          `
+          INSERT INTO shares
             (shares_name, logo_url, price, depository_applicable, min_lot_size, created_at, updated_at)
-           VALUES ($1,$2,$3,$4,$5,NOW(),NOW())
-           ON CONFLICT (shares_name)
-           DO UPDATE SET
-             logo_url = EXCLUDED.logo_url,
-             price = EXCLUDED.price,
-             depository_applicable = EXCLUDED.depository_applicable,
-             min_lot_size = EXCLUDED.min_lot_size,
-             updated_at = NOW()
-           RETURNING id`,
-          [shares_name, logo_url, price, depository_applicable, min_lot_size]
+          VALUES ($1,$2,$3,$4,$5,NOW(),NOW())
+          ON CONFLICT (shares_name)
+          DO UPDATE SET
+            price = EXCLUDED.price,
+            logo_url = COALESCE(EXCLUDED.logo_url, shares.logo_url),
+            min_lot_size = COALESCE(EXCLUDED.min_lot_size, shares.min_lot_size),
+            depository_applicable = COALESCE(EXCLUDED.depository_applicable, shares.depository_applicable),
+            updated_at = NOW()
+          RETURNING id
+          `,
+          [
+            shares_name,
+            logo_url,
+            price,
+            depository_applicable,
+            min_lot_size,
+          ]
         );
 
-        result.command === "INSERT" ? inserted++ : updated++;
+        const shareId = result.rows[0].id;
+
+        /* 2️⃣ INSERT TODAY INTO HISTORY */
+        await pool.query(
+          `
+          INSERT INTO share_price_history (share_id, price, price_date)
+          VALUES ($1, $2, $3)
+          ON CONFLICT (share_id, price_date)
+          DO UPDATE SET price = EXCLUDED.price
+          `,
+          [shareId, price, today]
+        );
+
+        processed++;
+        historyInserted++;
       }
 
       fs.unlinkSync(req.file.path);
 
       res.json({
-        message: "Excel file processed successfully",
-        inserted,
-        updated,
-        total: rows.length,
+        message: "Excel processed successfully",
+        rowsProcessed: processed,
+        historyRowsInserted: historyInserted,
+        priceDate: today,
       });
     } catch (error) {
       console.error("UPLOAD EXCEL ERROR:", error);
@@ -197,6 +254,53 @@ export const uploadShares = async (req, res) => {
 };
 
 /* ===========================
-   EXPORT ALL FUNCTIONS
+   GRAPH API
 =========================== */
-// export { getAllShares, addShare, updateShare, deleteShare, uploadShares };
+export const getSharePriceGraph = async (req, res) => {
+  try {
+    const { share_id } = req.params;
+    const { view = "daily" } = req.query;
+
+    let query = "";
+
+    if (view === "daily") {
+      query = `
+        SELECT price_date, price
+        FROM share_price_history
+        WHERE share_id = $1
+        ORDER BY price_date ASC
+      `;
+    }
+
+    if (view === "weekly") {
+      query = `
+        SELECT
+          DATE_TRUNC('week', price_date)::date AS price_date,
+          ROUND(AVG(price), 2) AS price
+        FROM share_price_history
+        WHERE share_id = $1
+        GROUP BY 1
+        ORDER BY 1 ASC
+      `;
+    }
+
+    if (view === "monthly") {
+      query = `
+        SELECT
+          DATE_TRUNC('month', price_date)::date AS price_date,
+          ROUND(AVG(price), 2) AS price
+        FROM share_price_history
+        WHERE share_id = $1
+        GROUP BY 1
+        ORDER BY 1 ASC
+      `;
+    }
+
+    const { rows } = await pool.query(query, [share_id]);
+    res.json(rows);
+  } catch (err) {
+    console.error("GRAPH FILTER ERROR:", err);
+    res.status(500).json({ message: "Failed to fetch graph data" });
+  }
+};
+

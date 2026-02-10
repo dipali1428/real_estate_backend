@@ -1,5 +1,6 @@
 import express from "express";
-import { authenticateToken } from "../../middleware/authMiddleware.js";
+import {authenticateToken} from "../../middleware/authMiddleware.js"
+import {requireUnlistedUser} from "../../middleware/roleMiddleware.js"
 
 // Controllers
 import userDashboard from "../controllers/userController/userDashboard.controller.js";
@@ -23,6 +24,9 @@ import {
   getUserOrders,
 } from "../controllers/userController/userOrders.controller.js";
 
+import getUserShares from "../controllers/userController/userShares.controller.js";
+
+
 const router = express.Router();
 
 // ==========================
@@ -44,7 +48,7 @@ router.get("/transactions/filter", authenticateToken, filterTransactions);
 // ==========================
 // COMPANIES
 // ==========================
-router.get("/companies", authenticateToken, getAllCompanies);
+router.get("/shares", authenticateToken,  getUserShares);
 
 // ==========================
 // PROFILE
