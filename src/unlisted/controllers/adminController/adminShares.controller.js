@@ -178,14 +178,20 @@ export const uploadSharesWithHistory = async (req, res) => {
       const sheet = workbook.Sheets[workbook.SheetNames[0]];
       const rows = xlsx.utils.sheet_to_json(sheet);
 
-      const today = new Date().toISOString().split("T")[0];
-
       let processed = 0;
-      let historyInserted = 0;
 
       for (const rawRow of rows) {
-        const shares_name = (rawRow["Shares Name"] || "").toString().trim();
-        const price = Number(rawRow["Price"]);
+      const shares_name = (rawRow["Shares Name"] || "")
+  .toString()
+  .replace(/\s+/g, " ")  // remove multiple spaces + line breaks
+  .trim();
+
+
+        const price = parseFloat(
+          (rawRow["Price"] || "")
+            .toString()
+            .replace(/[^0-9.]/g, "")
+        );
 
         if (!shares_name || isNaN(price)) continue;
 
@@ -197,7 +203,10 @@ export const uploadSharesWithHistory = async (req, res) => {
         const depository_applicable =
           rawRow["Depository Applicable"] || null;
 
-        /* 1️⃣ UPSERT SHARES (MASTER SAFE) */
+        /* ==============================
+           1️⃣ INSERT OR UPDATE SHARES
+           ============================== */
+
         const result = await pool.query(
           `
           INSERT INTO shares
@@ -223,19 +232,21 @@ export const uploadSharesWithHistory = async (req, res) => {
 
         const shareId = result.rows[0].id;
 
-        /* 2️⃣ INSERT TODAY INTO HISTORY */
+        /* ==============================
+           2️⃣ INSERT OR UPDATE TODAY IN HISTORY
+           ============================== */
+
         await pool.query(
           `
           INSERT INTO share_price_history (share_id, price, price_date)
-          VALUES ($1, $2, $3)
+          VALUES ($1, $2, CURRENT_DATE)
           ON CONFLICT (share_id, price_date)
           DO UPDATE SET price = EXCLUDED.price
           `,
-          [shareId, price, today]
+          [shareId, price]
         );
 
         processed++;
-        historyInserted++;
       }
 
       fs.unlinkSync(req.file.path);
@@ -243,8 +254,6 @@ export const uploadSharesWithHistory = async (req, res) => {
       res.json({
         message: "Excel processed successfully",
         rowsProcessed: processed,
-        historyRowsInserted: historyInserted,
-        priceDate: today,
       });
     } catch (error) {
       console.error("UPLOAD EXCEL ERROR:", error);
@@ -252,6 +261,7 @@ export const uploadSharesWithHistory = async (req, res) => {
     }
   });
 };
+
 
 /* ===========================
    GRAPH API
@@ -301,6 +311,57 @@ export const getSharePriceGraph = async (req, res) => {
   } catch (err) {
     console.error("GRAPH FILTER ERROR:", err);
     res.status(500).json({ message: "Failed to fetch graph data" });
+  }
+};
+/* ===========================
+   OVERALL MARKET GRAPH
+=========================== */
+export const getOverallMarketGraph = async (req, res) => {
+  try {
+    const { view = "daily" } = req.query;
+
+    let query = "";
+
+    if (view === "daily") {
+      query = `
+        SELECT 
+          price_date,
+          ROUND(AVG(price), 2) AS market_price
+        FROM share_price_history
+        GROUP BY price_date
+        ORDER BY price_date ASC
+      `;
+    }
+
+    if (view === "weekly") {
+      query = `
+        SELECT 
+          DATE_TRUNC('week', price_date)::date AS price_date,
+          ROUND(AVG(price), 2) AS market_price
+        FROM share_price_history
+        GROUP BY 1
+        ORDER BY 1 ASC
+      `;
+    }
+
+    if (view === "monthly") {
+      query = `
+        SELECT 
+          DATE_TRUNC('month', price_date)::date AS price_date,
+          ROUND(AVG(price), 2) AS market_price
+        FROM share_price_history
+        GROUP BY 1
+        ORDER BY 1 ASC
+      `;
+    }
+
+    const { rows } = await pool.query(query);
+
+    res.json(rows);
+
+  } catch (err) {
+    console.error("OVERALL GRAPH ERROR:", err);
+    res.status(500).json({ message: "Failed to fetch overall graph" });
   }
 };
 

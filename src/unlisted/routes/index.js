@@ -5,6 +5,8 @@ import { requireUnlistedAdmin } from "../../middleware/roleMiddleware.js";
 import unlistedAdminRoutes from "./admin.routes.js";
 import unlistedUserRoutes from "./user.routes.js";
 import adminAnalyticsRoutes from "./adminAnalytics.routes.js";
+import publicroutes from "./publicroutes.js";
+import { createEnquiry } from "../controllers/adminController/enquiryController.js";
 
 const router = express.Router();
 
@@ -42,5 +44,8 @@ router.use(
   adminAnalyticsRoutes
 );
 
+router.use("/shares", publicroutes);
+router.post('/enquiries', publicroutes);
+router.get("/graph", publicroutes);
 export default router;
 

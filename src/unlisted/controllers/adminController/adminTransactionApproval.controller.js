@@ -14,7 +14,7 @@ export const getPendingTransactions = async (req, res) => {
     res.json(rows);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ message: "Failed to fetch pending transactions" });
+    res.status(500).json({ message:"Failed to fetch pending transactions" });
   }
 };
 
@@ -23,10 +23,8 @@ export const approveTransaction = async (req, res) => {
   try {
     const { id } = req.body;
     if (!id) return res.status(400).json({ message: "Transaction ID required" });
-
     // Update transaction status
     await pool.query(`UPDATE transactions SET status='APPROVED' WHERE id=$1`, [id]);
-
     res.json({ message: "Transaction approved successfully" });
   } catch (err) {
     console.error(err);
@@ -39,7 +37,6 @@ export const rejectTransaction = async (req, res) => {
   try {
     const { id } = req.body;
     if (!id) return res.status(400).json({ message: "Transaction ID required" });
-
     await pool.query(`UPDATE transactions SET status='REJECTED' WHERE id=$1`, [id]);
 
     res.json({ message: "Transaction rejected successfully" });

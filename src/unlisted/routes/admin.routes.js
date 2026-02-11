@@ -24,10 +24,7 @@ import {
   rejectTransaction,
   addTransaction,
 } from "../controllers/adminController/adminTransactions.controller.js";
-
 import { getAllShares, addShare, updateShare, deleteShare, uploadSharesWithHistory,getSharePriceGraph } from "../controllers/adminController/adminShares.controller.js";
-
-
 // User Portfolio
 import { getUserPortfolio } from "../controllers/adminController/adminUserPortfolio.controller.js";
 
@@ -51,8 +48,6 @@ import { uploadSharesPdfAndUpdate } from
 
   import { createEnquiry, getAllEnquiries } from '../controllers/adminController/enquiryController.js';
 
-
-
 const router = express.Router();
 
 /* ===========================
@@ -70,12 +65,10 @@ router.get(
   adminDashboard
 );
 
-
-
 /* ===========================
    COMPANIES
 =========================== */
-router.get("/companies", authenticateToken, requireUnlistedAdmin, getAllCompanies);
+router.get("/companies",  getAllCompanies);
 router.post("/companies/add", authenticateToken, requireUnlistedAdmin, addCompany);
 router.put("/companies/update", authenticateToken, requireUnlistedAdmin, updateCompany);
 router.delete("/companies/delete", authenticateToken, requireUnlistedAdmin, deleteCompany);
@@ -97,7 +90,7 @@ router.post("/transactions/reject", authenticateToken, requireUnlistedAdmin, rej
 /* ===========================
    SHARES
 =========================== */
-router.get("/shares", authenticateToken, requireUnlistedAdmin, getAllShares);
+router.get("/shares", getAllShares);
 router.post("/shares/add", authenticateToken, requireUnlistedAdmin, addShare);
 router.put("/shares/update", authenticateToken, requireUnlistedAdmin, updateShare);
 router.delete("/shares/delete", authenticateToken, requireUnlistedAdmin, deleteShare);
@@ -138,7 +131,7 @@ router.put("/orders/:orderId/reject", authenticateToken, requireUnlistedAdmin, r
 
 // POST /api/shares/enquire
 // Admin can create an enquiry manually via admin panel
-router.post('/enquiries', requireUnlistedAdmin, createEnquiry);
+router.post('/enquiries', createEnquiry);
 router.get("/enquiries", requireUnlistedAdmin, getAllEnquiries);
 /* ===========================
    LOGOUT
