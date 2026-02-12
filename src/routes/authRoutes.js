@@ -8,6 +8,7 @@ import {
   verifyLoginOtp,
   verifyUser,
   updatePassword,
+  customerRegisterPartner,
 } from "../controllers/authController.js";
 
 const router = express.Router();
@@ -15,6 +16,7 @@ const router = express.Router();
 router.post("/register/send-otp", sendRegisterOtp);
 router.post("/register/verify-otp", verifyRegisterOtp);
 router.post("/register", registerPartner);
+router.post("/customer-register", customerRegisterPartner);
 router.post("/login", loginPartner);
 
 router.post("/login/otp/send", sendLoginOtp);

@@ -5,6 +5,15 @@ export const requireAdmin = (req, res, next) => {
   next();
 };
 
+export const requireAdminAndHR = (req, res, next) => {
+  if (req.user.role !== "ADMIN" && req.user.role !== "HR") {
+    return res
+      .status(403)
+      .json({ message: "Access denied. Admin or HR only." });
+  }
+  next();
+};
+
 export const requireDsa = (req, res, next) => {
   if (req.user.role !== "DSA") {
     return res.status(403).json({ message: "Access denied. DSA only." });

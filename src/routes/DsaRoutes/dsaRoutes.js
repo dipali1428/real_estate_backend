@@ -15,8 +15,10 @@ import {
   getSignedUrl,
   verifyPanAndUpdateProfile,
   verifyBankPennyDrop,
+  refreshToken,
+  updateProfileImage,
 } from "../../controllers/DsaController/dsaController.js";
-import { uploadAndCompress } from "../../middleware/uploadAndCompress.js";
+import { uploadAndCompress, uploadProfileImageMiddleware } from "../../middleware/uploadAndCompress.js";
 import {
   createSupportTicket,
   getMyTickets,
@@ -27,28 +29,30 @@ const router = express.Router();
 // ✅ Get & Edit profile
 router.get("/profile", authenticateToken, requireDsa, getProfile);
 router.put("/profile", authenticateToken, requireDsa, updateProfile);
+router.put("/profile/image", authenticateToken, requireDsa, uploadProfileImageMiddleware, updateProfileImage);
+router.post("/refresh-token", authenticateToken, refreshToken);
 
-// ✅ Lead routes
+// ✅ Get & Create Referral Lead
+router.post("/create-referral-lead", authenticateToken, requireDsa, createReferralLead);
 router.get("/get-leads", authenticateToken, requireDsa, getReferralLeads);
+
+// ✅ Get & Create Detail Lead
+router.post("/create-detail-lead", authenticateToken, requireDsa, createDetailLead);
 router.get("/get-my-detail-leads", authenticateToken, requireDsa, getDetailLeads);
+router.get("/detail-lead/:leadId/all-documents", authenticateToken, requireDsa, getAllDocuments);
+router.post("/detail-leads/:leadId/documents", authenticateToken, uploadAndCompress, uploadDetailLeadDocument);
+router.get("/detail-lead-documents/:documentId/signed-url", authenticateToken, getSignedUrl);
 
 // ✅ Support Ticket routes
 router.post("/support/ticket", authenticateToken, requireDsa, createSupportTicket);
 router.get("/support/my-tickets", authenticateToken, requireDsa, getMyTickets);
 
-// ✅ Create Referral Lead
-router.post("/create-referral-lead", authenticateToken, requireDsa, createReferralLead);
-
-// ✅ Create Detail Lead
-router.post("/create-detail-lead", authenticateToken, requireDsa, createDetailLead);
-router.get("/detail-lead/:leadId/all-documents", authenticateToken, requireDsa, getAllDocuments);
-router.post("/detail-leads/:leadId/documents", authenticateToken, uploadAndCompress, uploadDetailLeadDocument);
-router.get("/detail-lead-documents/:documentId/signed-url", authenticateToken, getSignedUrl);
 router.get("/all-client-detail", authenticateToken, requireDsa, getClientDetails)
 
+// Get assigned RM for DSA
 router.get("/get-assigned-rm", authenticateToken, requireDsa, getAssignedRMForDSA);
 
+// Verification routes
 router.post("/verify-pan", authenticateToken, requireDsa, verifyPanAndUpdateProfile);
-
 router.post("/verify-bank", authenticateToken, requireDsa, verifyBankPennyDrop);
 export default router;

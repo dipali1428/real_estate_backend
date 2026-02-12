@@ -3,7 +3,10 @@ import { getFinancialYear } from "../../utils/generateFinancialYear.js";
 import { getSubCategoryPrefix } from "../../utils/generateFinancialYear.js";
 import bcrypt from "bcrypt";
 import { s3 } from "../../config/s3.js";
-import { compressAndUploadToS3 } from "../../middleware/uploadAndCompress.js";
+import {
+  compressAndUploadToS3,
+  uploadProfileImageToS3,
+} from "../../middleware/uploadAndCompress.js";
 import axios from "axios";
 
 // 🔹 GET PROFILE
@@ -37,6 +40,39 @@ export const getProfile = async (req, res) => {
   } catch (err) {
     console.error("Profile Error:", err);
     return res.status(500).json({ message: "Internal server error." });
+  }
+};
+
+// 🔹 UPDATE PROFILE IMAGE
+export const updateProfileImage = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const file = req.file;
+
+    if (!file)
+      return res.status(400).json({ message: "Profile image required" });
+
+    const { key, url } = await uploadProfileImageToS3(file, userId);
+
+    await pool.query(`
+      INSERT INTO tbl_dsa_kyc (user_id, profile_image_key, profile_image_url)
+      VALUES ($1, $2, $3)
+      ON CONFLICT (user_id)
+      DO UPDATE SET
+        profile_image_key = EXCLUDED.profile_image_key,
+        profile_image_url = EXCLUDED.profile_image_url,
+        updated_at = CURRENT_TIMESTAMP
+      `,
+      [userId, key, url],
+    );
+
+    return res.status(200).json({
+      message: "Profile image updated successfully",
+      profile_image_url: url,
+    });
+  } catch (err) {
+    console.error("Profile Image Upload Error:", err);
+    res.status(500).json({ message: "Internal server error" });
   }
 };
 
@@ -530,6 +566,7 @@ export const getDetailLeads = async (req, res) => {
         dl.contact_number,
         dl.email,
         dl.is_self_login,
+        dl.lead_status,
         dl.form_data,
         dl.department,
         dl.sub_category,
@@ -1007,6 +1044,44 @@ export const verifyBankPennyDrop = async (req, res) => {
 
     return res.status(500).json({
       message: "Bank verification service failed",
+    });
+  }
+};
+
+// 🔹 REFRESH TOKEN (Mobile)
+export const refreshToken = async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+
+    if (!authHeader || !authHeader.startsWith("Bearer "))
+      return res.status(401).json({ message: "Token missing." });
+
+    const token = authHeader.split(" ")[1];
+
+    // Verify existing token
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    // Re-sign token with extended expiry
+    const newToken = jwt.sign(
+      {
+        id: decoded.id,
+        adv_id: decoded.adv_id,
+        email: decoded.email,
+        role: decoded.role,
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: "30h" },
+    );
+
+    return res.status(200).json({
+      message: "Token refreshed successfully.",
+      token: newToken,
+    });
+  } catch (err) {
+    console.error("Refresh Token Error:", err);
+
+    return res.status(401).json({
+      message: "Invalid or expired token.",
     });
   }
 };

@@ -12,5 +12,11 @@ CREATE TABLE
     gst_verified BOOLEAN DEFAULT FALSE,
     kyc_completed BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    COLUMN profile_image_key TEXT,
+    COLUMN profile_image_url TEXT
   );
+
+ALTER TABLE tbl_dsa_kyc
+ADD COLUMN profile_image_key TEXT,
+ADD COLUMN profile_image_url TEXT;

@@ -431,7 +431,7 @@ export const getContactUs = async (req, res) => {
     const userRole = req.user?.role;
 
     // 2. Security Check: Ensure role exists AND matches the required admin value
-    if (!userRole || userRole !== "ADMIN") {
+    if (!userRole || (userRole !== "ADMIN" && userRole !== "HR")) {
       return res.status(403).json({
         success: false,
         message: "Access denied.",
@@ -482,7 +482,7 @@ export const updateContactStatus = async (req, res) => {
     const { enquiry_id } = req.params;
     const { status } = req.body; // expecting "CLOSED"
 
-    if (!userRole || userRole !== "ADMIN") {
+    if (!userRole || (userRole !== "ADMIN" && userRole !== "HR")) {
       return res.status(403).json({
         success: false,
         message: "Access denied.",
@@ -532,7 +532,7 @@ export const getAdminProfile = async (req, res) => {
     const userId = req.user?.id;
     const userRole = req.user?.role;
 
-    if (!userRole || userRole !== "ADMIN") {
+    if (!userRole || (userRole !== "ADMIN" && userRole !== "HR")) {
       return res.status(403).json({
         success: false,
         message: "Access denied.",
@@ -542,7 +542,7 @@ export const getAdminProfile = async (req, res) => {
     const query = `
       SELECT id, name, email, mobile, role
       FROM tbl_registeredusers
-      WHERE id = $1 AND role = 'ADMIN'
+      WHERE id = $1 AND (role = 'ADMIN' OR role = 'HR')
       LIMIT 1;
     `;
 
@@ -952,26 +952,86 @@ export const getCibilRequests = async (req, res) => {
   }
 };
 
-// 🔹 GET UNASSIGNED DSAs (ADMIN ONLY)
-export const getAllDetailLeads = async (req, res) => {
-  const role = req.user?.role;
+// 🔹 GET ALL DETAIL LEADS (ADMIN ONLY) WITH PAGINATION
+// export const getAllDetailLeads = async (req, res) => {
+//   try {
+//     const role = req.user?.role;
 
-  if (!role || role !== "ADMIN") {
-    return res.status(403).json({
+//     if (role !== "ADMIN") {
+//       return res.status(403).json({
+//         success: false,
+//         message: "Access denied.",
+//       });
+//     }
+
+//     // 🔹 Pagination params
+//     const page = Math.max(parseInt(req.query.page) || 1, 1);
+//     const limit = Math.min(parseInt(req.query.limit) || 10, 5000);
+//     const offset = (page - 1) * limit;
+
+//     // 🔹 Total count (fast)
+//     const countQuery = `SELECT COUNT(*) FROM tbl_detail_leads;`;
+//     const countResult = await pool.query(countQuery);
+//     const totalCount = parseInt(countResult.rows[0].count);
+
+//     // 🔹 Paged data
+//     const dataQuery = `
+//       SELECT *
+//       FROM tbl_detail_leads
+//       ORDER BY id DESC
+//       LIMIT $1 OFFSET $2;
+//     `;
+
+//     const { rows } = await pool.query(dataQuery, [limit, offset]);
+
+//     return res.json({
+//       success: true,
+//       page,
+//       limit,
+//       total_count: totalCount,
+//       total_pages: Math.ceil(totalCount / limit),
+//       count: rows.length,
+//       detail_leads: rows,
+//     });
+//   } catch (error) {
+//     console.error("Get All Detail Leads Error:", error);
+//     return res.status(500).json({
+//       success: false,
+//       message: "Internal server error",
+//     });
+//   }
+// };
+
+// 🔹 EXPORT ALL DETAIL LEADS (ADMIN ONLY)
+export const getAllDetailLeads = async (req, res) => {
+  try {
+    const role = req.user?.role;
+
+    if (role !== "ADMIN") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied.",
+      });
+    }
+
+    const query = `
+      SELECT *
+      FROM tbl_detail_leads
+      ORDER BY id ASC;
+    `;
+
+    const { rows } = await pool.query(query);
+
+    return res.json({
+      success: true,
+      count: rows.length,
+      detail_leads: rows,
+    });
+  } catch (error) {
+    console.error("Export Detail Leads Error:", error);
+    return res.status(500).json({
       success: false,
-      message: "Access denied.",
+      message: "Internal server error",
     });
   }
-
-  const query = `
-    SELECT * FROM tbl_detail_leads ORDER BY id DESC;
-  `;
-
-  const { rows } = await pool.query(query);
-
-  res.json({
-    success: true,
-    count: rows.length,
-    detail_leads: rows,
-  });
 };
