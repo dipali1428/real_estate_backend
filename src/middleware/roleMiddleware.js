@@ -22,7 +22,7 @@ export const requireUnlistedUser = (req, res, next) => {
     return res.status(401).json({ message: "Unauthorized" });
   }
 
-  if (req.user.role !== "UNLISTED_USER") {
+  if (req.user.role !== "CUSTOMER") {
     return res
       .status(403)
       .json({ message: "Access denied. Unlisted User only." });

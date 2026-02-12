@@ -5,7 +5,7 @@ export const userProfile = async (req, res) => {
     const userId = req.user.id;
 
     const { rows } = await pool.query(
-      `SELECT id, name, email FROM unlisted_users WHERE id = $1`,
+      `SELECT id, name, email FROM tbl_registeredusers WHERE id = $1`,
       [userId]
     );
 
@@ -22,3 +22,4 @@ export const userProfile = async (req, res) => {
     res.status(500).json({ message: "Internal server error" });
   }
 };
+ 

@@ -15,9 +15,7 @@ CREATE TABLE IF NOT EXISTS user_kyc (
 
     status VARCHAR(20) DEFAULT 'PENDING',
     rejection_reason TEXT,
-
     updated_by INT,
-
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );

@@ -48,7 +48,7 @@ router.get("/transactions/filter", authenticateToken, filterTransactions);
 // ==========================
 // COMPANIES
 // ==========================
-router.get("/shares", authenticateToken,  getUserShares);
+router.get("/shares", getUserShares);
 
 // ==========================
 // PROFILE

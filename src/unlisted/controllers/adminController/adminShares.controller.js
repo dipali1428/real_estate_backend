@@ -33,6 +33,7 @@ export const getAllShares = async (req, res) => {
       "SELECT * FROM shares ORDER BY updated_at DESC"
     );
     res.json(rows);
+    console.log(rows);
   } catch (err) {
     console.error("GET SHARES ERROR:", err);
     res.status(500).json({ message: "Failed to fetch shares" });
@@ -261,8 +262,6 @@ export const uploadSharesWithHistory = async (req, res) => {
     }
   });
 };
-
-
 /* ===========================
    GRAPH API
 =========================== */
@@ -320,10 +319,14 @@ export const getOverallMarketGraph = async (req, res) => {
   try {
     const { view = "daily" } = req.query;
 
-    let query = "";
+    let graphQuery = "";
+
+    // =============================
+    // GRAPH QUERY
+    // =============================
 
     if (view === "daily") {
-      query = `
+      graphQuery = `
         SELECT 
           price_date,
           ROUND(AVG(price), 2) AS market_price
@@ -334,7 +337,7 @@ export const getOverallMarketGraph = async (req, res) => {
     }
 
     if (view === "weekly") {
-      query = `
+      graphQuery = `
         SELECT 
           DATE_TRUNC('week', price_date)::date AS price_date,
           ROUND(AVG(price), 2) AS market_price
@@ -345,7 +348,7 @@ export const getOverallMarketGraph = async (req, res) => {
     }
 
     if (view === "monthly") {
-      query = `
+      graphQuery = `
         SELECT 
           DATE_TRUNC('month', price_date)::date AS price_date,
           ROUND(AVG(price), 2) AS market_price
@@ -355,9 +358,73 @@ export const getOverallMarketGraph = async (req, res) => {
       `;
     }
 
-    const { rows } = await pool.query(query);
+    const graphResult = await pool.query(graphQuery);
+    const graphData = graphResult.rows;
 
-    res.json(rows);
+    // =============================
+    // SUMMARY CALCULATIONS
+    // =============================
+
+    // Total Investors
+    const totalInvestorsQuery = `
+      SELECT COUNT(*) FROM tbl_registeredusers WHERE role = 'CUSTOMER'
+    `;
+    const totalInvestors = await pool.query(totalInvestorsQuery);
+
+    // Total Companies
+    const totalCompaniesQuery = `
+      SELECT COUNT(*) FROM shares
+    `;
+    const totalCompanies = await pool.query(totalCompaniesQuery);
+
+    // Total Shares Listed
+    const totalSharesQuery = `
+      SELECT COUNT(*) FROM shares
+    `;
+    const totalShares = await pool.query(totalSharesQuery);
+
+    // Total Market Cap (latest price * total quantity)
+    // const marketCapQuery = `
+    //   SELECT ROUND(SUM(s.total_quantity * s.current_price), 2) AS market_cap
+    //   FROM shares s
+    // `;
+    // const marketCap = await pool.query(marketCapQuery);
+
+    // Active Orders
+    const activeOrdersQuery = `
+      SELECT COUNT(*) FROM orders WHERE status = 'PENDING'
+    `;
+    const activeOrders = await pool.query(activeOrdersQuery);
+
+    // =============================
+    // MARKET GAIN CALCULATION
+    // =============================
+
+    let marketGainPercent = 0;
+
+    if (graphData.length > 1) {
+      const first = graphData[0].market_price;
+      const last = graphData[graphData.length - 1].market_price;
+
+      marketGainPercent = (((last - first) / first) * 100).toFixed(2);
+    }
+
+    // =============================
+    // RESPONSE
+    // =============================
+
+    res.json({
+      success: true,
+      summary: {
+        totalInvestors: Number(totalInvestors.rows[0].count),
+        totalCompanies: Number(totalCompanies.rows[0].count),
+        totalSharesListed: Number(totalShares.rows[0].count),
+        // totalMarketCap: Number(marketCap.rows[0].market_cap || 0),
+        activeOrders: Number(activeOrders.rows[0].count),
+        marketGainPercent: Number(marketGainPercent)
+      },
+      graph: graphData
+    });
 
   } catch (err) {
     console.error("OVERALL GRAPH ERROR:", err);
@@ -365,3 +432,61 @@ export const getOverallMarketGraph = async (req, res) => {
   }
 };
 
+
+export const getTopMoversPublic = async (req, res) => {
+  try {
+    const { type = "gainers", limit = 5 } = req.query;
+
+    if (!["gainers", "losers"].includes(type)) {
+      return res.status(400).json({ message: "Invalid type" });
+    }
+
+    const query = `
+      WITH ranked_prices AS (
+        SELECT 
+          s.id,
+          s.shares_name,
+          h.price,
+          h.price_date,
+          ROW_NUMBER() OVER (PARTITION BY s.id ORDER BY h.price_date DESC) AS rn
+        FROM shares s
+        JOIN share_price_history h ON s.id = h.share_id
+      ),
+      latest_prices AS (
+        SELECT 
+          r1.id,
+          r1.shares_name,
+          r1.price AS latest_price,
+          r2.price AS previous_price
+        FROM ranked_prices r1
+        LEFT JOIN ranked_prices r2
+          ON r1.id = r2.id AND r2.rn = 2
+        WHERE r1.rn = 1
+      )
+      SELECT 
+        id,
+        shares_name,
+        latest_price,
+        ROUND(
+          ((latest_price - previous_price) / NULLIF(previous_price,0)) * 100,
+          2
+        ) AS percentage_change
+      FROM latest_prices
+      WHERE previous_price IS NOT NULL
+      ORDER BY percentage_change ${type === "losers" ? "ASC" : "DESC"}
+      LIMIT $1
+    `;
+
+    const { rows } = await pool.query(query, [limit]);
+
+    res.json({
+      success: true,
+      type,
+      data: rows
+    });
+
+  } catch (err) {
+    console.error("PUBLIC TOP MOVERS ERROR:", err);
+    res.status(500).json({ message: "Failed to fetch top movers" });
+  }
+};

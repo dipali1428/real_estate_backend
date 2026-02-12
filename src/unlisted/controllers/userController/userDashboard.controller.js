@@ -10,7 +10,7 @@ const userDashboard = async (req, res) => {
         t.quantity,
         s.price
       FROM unlisted_transactions t
-      LEFT JOIN unlisted_shares s ON t.share_id = s.id
+      LEFT JOIN shares s ON t.share_id = s.id
       WHERE t.user_id = $1
     `;
 
@@ -23,7 +23,7 @@ const userDashboard = async (req, res) => {
         COUNT(t.id) AS total_transactions,
         COUNT(CASE WHEN t.status = 'PENDING' THEN 1 END) AS pending_transactions
       FROM unlisted_transactions t
-      JOIN unlisted_shares s ON t.share_id = s.id
+      JOIN shares s ON t.share_id = s.id
       WHERE t.user_id = $1
     `;
 
