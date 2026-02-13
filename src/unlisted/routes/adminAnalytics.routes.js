@@ -4,21 +4,21 @@ import { requireUnlistedAdmin } from "../../middleware/roleMiddleware.js";
 
 // Analytics Controller
 import {
-  getSharesSummary,
-  getRecentTransactions,
-  getPendingShareUpdates,
-  bulkApproveShares,
-  bulkDeleteCompanies,
-  getPendingTransactionAlerts,
-  getHighInvestmentShares,
-  getShareUpdateLogs,
-  getTransactionLogs,
-  exportSharesCSV,
-  exportTransactionsCSV,
-  filterShares,
-  filterTransactions,
-  getSharePriceTrends,
-  getBuySellTrends,
+   getSharesSummary,
+   getRecentTransactions,
+   getPendingShareUpdates,
+   bulkApproveShares,
+   bulkDeleteCompanies,
+   getPendingTransactionAlerts,
+   getHighInvestmentShares,
+   getShareUpdateLogs,
+   getTransactionLogs,
+   exportSharesCSV,
+   exportTransactionsCSV,
+   filterShares,
+   filterTransactions,
+   getSharePriceTrends,
+   getBuySellTrends,
 } from "../controllers/adminController/adminAnalytics.controller.js";
 
 const router = express.Router();

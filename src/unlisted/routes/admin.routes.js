@@ -6,47 +6,28 @@ import { requireUnlistedAdmin } from "../../middleware/roleMiddleware.js";
 import adminDashboard from "../controllers/adminController/adminDashboard.controller.js";
 
 // Companies
-import {
-  getAllCompanies,
-  addCompany,
-  updateCompany,
-  deleteCompany,
-} from "../controllers/adminController/adminCompany.controller.js";
+import { getAllCompanies,addCompany, updateCompany,deleteCompany,} from "../controllers/adminController/adminCompany.controller.js";
 
 // Users
 import getAllUsers from "../controllers/adminController/adminUsers.controller.js";
 
 // Transactions
-import {
-  getAllTransactions,
-  getPendingTransactions,
-  approveTransaction,
-  rejectTransaction,
-  addTransaction,
-} from "../controllers/adminController/adminTransactions.controller.js";
+import { getAllTransactions,getPendingTransactions, approveTransaction,rejectTransaction,addTransaction,} from "../controllers/adminController/adminTransactions.controller.js";
+
 import { getAllShares, addShare, updateShare, deleteShare, uploadSharesWithHistory,getSharePriceGraph } from "../controllers/adminController/adminShares.controller.js";
+
 // User Portfolio
 import { getUserPortfolio } from "../controllers/adminController/adminUserPortfolio.controller.js";
 
 // KYC
-import {
-  getAllKycRequests,
-  getUserKycByUserId,
-  approveKyc,
-  rejectKyc,
-} from "../controllers/adminController/adminKyc.controller.js";
+import { getAllKycRequests,getUserKycByUserId,approveKyc,rejectKyc,} from "../controllers/adminController/adminKyc.controller.js";
 
 // Orders
-import {
-  getAllOrders,
-  getPendingOrders,
-  approveOrder,
-  rejectOrder,
-} from "../controllers/adminController/adminOrders.controller.js";
-import { uploadSharesPdfAndUpdate } from
-  "../controllers/adminController/adminSharesPdf.controller.js";
+import { getAllOrders,getPendingOrders,approveOrder,rejectOrder,} from "../controllers/adminController/adminOrders.controller.js";
 
-  import { createEnquiry, getAllEnquiries } from '../controllers/adminController/enquiryController.js';
+import { uploadSharesPdfAndUpdate } from"../controllers/adminController/adminSharesPdf.controller.js";
+
+import { createEnquiry, getAllEnquiries } from '../controllers/adminController/enquiryController.js';
 
 const router = express.Router();
 
@@ -58,12 +39,7 @@ router.get("/test", (req, res) => res.send("Admin routes working ✅"));
 /* ===========================
    DASHBOARD
 =========================== */
-router.get(
-  "/dashboard",
-  authenticateToken,
-  requireUnlistedAdmin,
-  adminDashboard
-);
+router.get( "/dashboard",authenticateToken,requireUnlistedAdmin,adminDashboard);
 
 /* ===========================
    COMPANIES
@@ -102,12 +78,7 @@ router.get("/shares/:share_id/graph", getSharePriceGraph);
 
 
 
-router.post(
-  "/shares/upload-pdf",
-  authenticateToken,
-  requireUnlistedAdmin,
-  uploadSharesPdfAndUpdate
-);
+router.post( "/shares/upload-pdf",authenticateToken,requireUnlistedAdmin,uploadSharesPdfAndUpdate);
 /* ===========================
    USER PORTFOLIO
 =========================== */
@@ -133,10 +104,12 @@ router.put("/orders/:orderId/reject", authenticateToken, requireUnlistedAdmin, r
 // Admin can create an enquiry manually via admin panel
 router.post('/enquiries', createEnquiry);
 router.get("/enquiries", requireUnlistedAdmin, getAllEnquiries);
+
 /* ===========================
    LOGOUT
 =========================== */
 router.post("/logout", authenticateToken, requireUnlistedAdmin, (req, res) => {
+   
   res.json({
     success: true,
     message: "Logout successful. Please delete the token on client side.",
