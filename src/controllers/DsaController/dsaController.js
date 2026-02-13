@@ -3,7 +3,10 @@ import { getFinancialYear } from "../../utils/generateFinancialYear.js";
 import { getSubCategoryPrefix } from "../../utils/generateFinancialYear.js";
 import bcrypt from "bcrypt";
 import { s3 } from "../../config/s3.js";
-import { compressAndUploadToS3 } from "../../middleware/uploadAndCompress.js";
+import {
+  compressAndUploadToS3,
+  uploadProfileImageToS3,
+} from "../../middleware/uploadAndCompress.js";
 import axios from "axios";
 
 // 🔹 GET PROFILE
@@ -20,7 +23,11 @@ export const getProfile = async (req, res) => {
       WHERE id = $1
       LIMIT 1;
     `;
+
+    const query2 = `SELECT * FROM tbl_dsa_kyc WHERE user_id = $1`;
+
     const { rows } = await pool.query(query, [userId]);
+    const kycDetails = await pool.query(query2, [userId]);
 
     if (rows.length === 0)
       return res.status(404).json({ message: "User not found." });
@@ -28,10 +35,44 @@ export const getProfile = async (req, res) => {
     return res.status(200).json({
       message: "Profile fetched successfully.",
       user: rows[0],
+      kycDetails: kycDetails.rows[0] || null,
     });
   } catch (err) {
     console.error("Profile Error:", err);
     return res.status(500).json({ message: "Internal server error." });
+  }
+};
+
+// 🔹 UPDATE PROFILE IMAGE
+export const updateProfileImage = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const file = req.file;
+
+    if (!file)
+      return res.status(400).json({ message: "Profile image required" });
+
+    const { key, url } = await uploadProfileImageToS3(file, userId);
+
+    await pool.query(`
+      INSERT INTO tbl_dsa_kyc (user_id, profile_image_key, profile_image_url)
+      VALUES ($1, $2, $3)
+      ON CONFLICT (user_id)
+      DO UPDATE SET
+        profile_image_key = EXCLUDED.profile_image_key,
+        profile_image_url = EXCLUDED.profile_image_url,
+        updated_at = CURRENT_TIMESTAMP
+      `,
+      [userId, key, url],
+    );
+
+    return res.status(200).json({
+      message: "Profile image updated successfully",
+      profile_image_url: url,
+    });
+  } catch (err) {
+    console.error("Profile Image Upload Error:", err);
+    res.status(500).json({ message: "Internal server error" });
   }
 };
 
@@ -48,7 +89,7 @@ export const updateProfile = async (req, res) => {
     // Fetch existing user
     const { rows: users } = await pool.query(
       "SELECT * FROM tbl_registeredusers WHERE id = $1",
-      [userId]
+      [userId],
     );
 
     if (users.length === 0) {
@@ -59,7 +100,7 @@ export const updateProfile = async (req, res) => {
     if (email) {
       const emailCheck = await pool.query(
         "SELECT id FROM tbl_registeredusers WHERE email = $1 AND id != $2",
-        [email, userId]
+        [email, userId],
       );
       if (emailCheck.rows.length > 0)
         return res.status(400).json({ message: "Email already registered." });
@@ -68,7 +109,7 @@ export const updateProfile = async (req, res) => {
     if (mobile) {
       const mobileCheck = await pool.query(
         "SELECT id FROM tbl_registeredusers WHERE mobile = $1 AND id != $2",
-        [mobile, userId]
+        [mobile, userId],
       );
       if (mobileCheck.rows.length > 0)
         return res
@@ -202,7 +243,7 @@ export const createReferralLead = async (req, res) => {
     // 1️⃣ Get DSA referral RM (if any)
     const dsaRes = await pool.query(
       `SELECT referred_by_rm FROM tbl_registeredusers WHERE id = $1`,
-      [dsaId]
+      [dsaId],
     );
 
     const referralRMId = dsaRes.rows[0]?.referred_by_rm || null;
@@ -221,7 +262,7 @@ export const createReferralLead = async (req, res) => {
     ORDER BY id ASC
     LIMIT 1
   `,
-      [department, sub_category]
+      [department, sub_category],
     );
 
     const assignedRMId = rmRes.rows[0]?.id || null;
@@ -249,7 +290,7 @@ export const createReferralLead = async (req, res) => {
         AND department = $1
       LIMIT 1
       `,
-      [department]
+      [department],
     );
 
     const departmentHeadId = deptHeadRes.rows[0]?.id || null;
@@ -288,7 +329,7 @@ export const createReferralLead = async (req, res) => {
         sub_category,
         notes || null,
         status,
-      ]
+      ],
     );
 
     return res.status(201).json({
@@ -339,7 +380,7 @@ export const createDetailLead = async (req, res) => {
     if (role === "DSA") {
       const dsaRes = await pool.query(
         `SELECT referred_by_rm FROM tbl_registeredusers WHERE id = $1`,
-        [userId]
+        [userId],
       );
       referralRMId = dsaRes.rows[0]?.referred_by_rm || null;
     }
@@ -358,7 +399,7 @@ export const createDetailLead = async (req, res) => {
       ORDER BY id ASC
       LIMIT 1
       `,
-      [department, sub_category]
+      [department, sub_category],
     );
 
     const assignedRMId = rmRes.rows[0]?.id;
@@ -384,7 +425,7 @@ export const createDetailLead = async (req, res) => {
         AND department = $1
       LIMIT 1
       `,
-      [department]
+      [department],
     );
 
     const departmentHeadId = deptHeadRes.rows[0]?.id || null;
@@ -401,7 +442,7 @@ export const createDetailLead = async (req, res) => {
       WHERE sub_category = $1 
         AND detail_lead_id LIKE $2
       `,
-      [sub_category, likePattern]
+      [sub_category, likePattern],
     );
 
     const seq = String(seqRes.rows[0].seq).padStart(4, "0");
@@ -441,7 +482,7 @@ export const createDetailLead = async (req, res) => {
         status,
         meta.is_self_login ?? false,
         form_data,
-      ]
+      ],
     );
     const leadDbId = leadInsert.rows[0]?.id;
 
@@ -449,7 +490,8 @@ export const createDetailLead = async (req, res) => {
       throw new Error("Lead insert failed: leadDbId is null");
     }
 
-    await pool.query(`UPDATE tbl_detail_leads
+    await pool.query(
+      `UPDATE tbl_detail_leads
       SET
         lead_status = 'NEW',
         rm_acceptance_status = 'PENDING',
@@ -458,7 +500,7 @@ export const createDetailLead = async (req, res) => {
         rm_action_deadline = NOW() + INTERVAL '3 days'
       WHERE id = $1
       `,
-      [leadDbId]
+      [leadDbId],
     );
 
     const rulesRes = await pool.query(
@@ -481,7 +523,7 @@ export const createDetailLead = async (req, res) => {
         )
       )
     `,
-      [department, product_type, sub_category, form_data]
+      [department, product_type, sub_category, form_data],
     );
 
     for (const r of rulesRes.rows) {
@@ -490,7 +532,7 @@ export const createDetailLead = async (req, res) => {
         (detail_lead_db_id, document_key, document_label, is_mandatory)
         VALUES ($1,$2,$3,$4)
         ON CONFLICT (detail_lead_db_id, document_key) DO NOTHING`,
-        [leadDbId, r.document_key, r.document_label, r.is_mandatory]
+        [leadDbId, r.document_key, r.document_label, r.is_mandatory],
       );
     }
 
@@ -524,6 +566,7 @@ export const getDetailLeads = async (req, res) => {
         dl.contact_number,
         dl.email,
         dl.is_self_login,
+        dl.lead_status,
         dl.form_data,
         dl.department,
         dl.sub_category,
@@ -615,29 +658,33 @@ export const uploadDetailLeadDocument = async (req, res) => {
     const userId = req.user.id;
 
     if (!req.files || req.files.length === 0) {
-      return res.status(400).json({ success: false, message: "No files provided" });
+      return res
+        .status(400)
+        .json({ success: false, message: "No files provided" });
     }
 
     // Parse the metadata sent from frontend
-    const parsedMeta = JSON.parse(metadata); 
-    
+    const parsedMeta = JSON.parse(metadata);
+
     // 1. Verify Lead exists
     const leadRes = await client.query(
       `SELECT id, detail_lead_id, department FROM tbl_detail_leads WHERE detail_lead_id = $1`,
-      [leadDbId]
+      [leadDbId],
     );
-    
+
     if (leadRes.rows.length === 0) {
-      return res.status(404).json({ success: false, message: "Lead not found" });
+      return res
+        .status(404)
+        .json({ success: false, message: "Lead not found" });
     }
 
     const {
-      id: detailLeadDbId,      // INTEGER
+      id: detailLeadDbId, // INTEGER
       detail_lead_id: leadCode, // HL/2025-26/0028
-      department
+      department,
     } = leadRes.rows[0];
 
-    await client.query('BEGIN'); // Start transaction
+    await client.query("BEGIN"); // Start transaction
 
     // 2. Process each file
     for (let i = 0; i < req.files.length; i++) {
@@ -645,7 +692,7 @@ export const uploadDetailLeadDocument = async (req, res) => {
       const meta = parsedMeta[i]; // This matches the file at the same index
 
       // Upload to S3
-      const {url: fileUrl } =await compressAndUploadToS3(file, {
+      const { url: fileUrl } = await compressAndUploadToS3(file, {
         userId,
         leadCode,
         department,
@@ -658,7 +705,7 @@ export const uploadDetailLeadDocument = async (req, res) => {
         `INSERT INTO tbl_detail_lead_documents 
         (detail_lead_id, document_key, document_label, file_url) 
         VALUES ($1, $2, $3, $4)`,
-        [detailLeadDbId, meta.key, meta.label, fileUrl]
+        [detailLeadDbId, meta.key, meta.label, fileUrl],
       );
 
       // Update Requirement status
@@ -666,19 +713,18 @@ export const uploadDetailLeadDocument = async (req, res) => {
         `UPDATE tbl_detail_lead_required_documents 
          SET uploaded = true 
          WHERE detail_lead_db_id = $1 AND document_key = $2`,
-        [detailLeadDbId, meta.key]
+        [detailLeadDbId, meta.key],
       );
     }
 
-    await client.query('COMMIT');
+    await client.query("COMMIT");
 
     return res.json({
       success: true,
       message: `${req.files.length} documents uploaded successfully`,
     });
-
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query("ROLLBACK");
     console.error("Detailed Upload Error:", err);
     return res.status(500).json({
       success: false,
@@ -700,7 +746,7 @@ export const getSignedUrl = async (req, res) => {
       FROM tbl_detail_lead_documents
       WHERE id = $1
       `,
-      [documentId]
+      [documentId],
     );
 
     if (!docRes.rows.length) {
@@ -739,13 +785,13 @@ export const getAllDocuments = async (req, res) => {
   const pending = await pool.query(
     `SELECT document_key, document_label FROM tbl_detail_lead_required_documents
      WHERE detail_lead_db_id = $1 AND uploaded = false`,
-    [leadDbId]
+    [leadDbId],
   );
 
   const uploaded = await pool.query(
     `SELECT document_key, document_label, file_url, uploaded_at
      FROM tbl_detail_lead_documents WHERE detail_lead_id = $1`,
-    [leadDbId]
+    [leadDbId],
   );
 
   res.json({
@@ -815,7 +861,7 @@ const formatName = (name = "") => {
     .toLowerCase()
     .split(" ")
     .filter(Boolean)
-    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
 };
 
@@ -842,7 +888,7 @@ export const verifyPanAndUpdateProfile = async (req, res) => {
       {
         headers: { "Content-Type": "application/json" },
         timeout: 15000,
-      }
+      },
     );
 
     if (
@@ -871,22 +917,171 @@ export const verifyPanAndUpdateProfile = async (req, res) => {
       WHERE id = $3;
     `;
 
-    await pool.query(updateQuery, [
-      panData.pan_number,
-      formattedName,
-      userId,
-    ]);
+    await pool.query(updateQuery, [panData.pan_number, formattedName, userId]);
 
     return res.status(200).json({
       message: "PAN verified and profile updated successfully.",
     });
   } catch (err) {
-    console.error(
-      "PAN Verification Error:",
-      err?.response?.data || err
-    );
+    console.error("PAN Verification Error:", err?.response?.data || err);
     return res.status(500).json({
       message: "PAN verification service failed.",
+    });
+  }
+};
+
+const normalizeName = (name = "") =>
+  name
+    .toUpperCase()
+    .replace(/[^A-Z ]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+export const verifyBankPennyDrop = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    const { bank_name, bank_account_number, ifsc_code } = req.body;
+
+    if (!userId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+
+    if (!bank_account_number || !ifsc_code || !bank_name) {
+      return res.status(400).json({
+        message: "Bank name, account number and IFSC are required",
+      });
+    }
+
+    // 🔹 Fetch user profile name
+    const { rows: users } = await pool.query(
+      `SELECT name FROM tbl_registeredusers WHERE id = $1`,
+      [userId],
+    );
+
+    if (!users.length) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    const profileName = normalizeName(users[0].name);
+
+    // 🔹 Call QuickeKYC Penny Drop API
+    const response = await axios.post(
+      process.env.QUICKEKYC_BANK_VERIFICATION_URL,
+      {
+        key: process.env.QUICKEKYC_API_KEY,
+        id_number: bank_account_number,
+        ifsc: ifsc_code,
+      },
+      {
+        headers: { "Content-Type": "application/json" },
+        timeout: 15000,
+      },
+    );
+
+    const apiRes = response.data;
+    console.log("Bank Data", apiRes);
+
+    if (
+      apiRes.status !== "success" ||
+      !apiRes.data ||
+      apiRes.data.account_exists !== true
+    ) {
+      return res.status(400).json({
+        message: "Bank verification failed",
+      });
+    }
+
+    // // 🔹 Name match (PROFILE vs API ACCOUNT HOLDER)
+    // const bankAccountHolderName = normalizeName(apiRes.data.full_name || "");
+
+    // const nameMatched =
+    //   profileName.includes(bankAccountHolderName) ||
+    //   bankAccountHolderName.includes(profileName);
+
+    // if (!nameMatched) {
+    //   return res.status(400).json({
+    //     message: "Bank account holder name does not match profile name",
+    //     account_holder_name: apiRes.data.full_name,
+    //   });
+    // }
+
+    // 🔹 UPSERT into tbl_dsa_kyc (USING FRONTEND BANK NAME)
+    await pool.query(
+      `
+      INSERT INTO tbl_dsa_kyc (
+        user_id,
+        bank_name,
+        bank_account_number,
+        ifsc_code,
+        bank_verified
+      )
+      VALUES ($1, $2, $3, $4, true)
+      ON CONFLICT (user_id)
+      DO UPDATE SET
+        bank_name = EXCLUDED.bank_name,
+        bank_account_number = EXCLUDED.bank_account_number,
+        ifsc_code = EXCLUDED.ifsc_code,
+        bank_verified = true,
+        updated_at = NOW()
+      `,
+      [userId, bank_name, bank_account_number, ifsc_code],
+    );
+
+    return res.status(200).json({
+      status: "success",
+      message: "Bank verified successfully",
+      data: {
+        bank_name, // frontend value
+        account_holder_name: apiRes.data.full_name, // from penny drop
+        txn_ref_id: apiRes.data.txn_ref_id,
+      },
+    });
+  } catch (error) {
+    console.error(
+      "Bank Verification Error:",
+      error?.response?.data || error.message,
+    );
+
+    return res.status(500).json({
+      message: "Bank verification service failed",
+    });
+  }
+};
+
+// 🔹 REFRESH TOKEN (Mobile)
+export const refreshToken = async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+
+    if (!authHeader || !authHeader.startsWith("Bearer "))
+      return res.status(401).json({ message: "Token missing." });
+
+    const token = authHeader.split(" ")[1];
+
+    // Verify existing token
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    // Re-sign token with extended expiry
+    const newToken = jwt.sign(
+      {
+        id: decoded.id,
+        adv_id: decoded.adv_id,
+        email: decoded.email,
+        role: decoded.role,
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: "30h" },
+    );
+
+    return res.status(200).json({
+      message: "Token refreshed successfully.",
+      token: newToken,
+    });
+  } catch (err) {
+    console.error("Refresh Token Error:", err);
+
+    return res.status(401).json({
+      message: "Invalid or expired token.",
     });
   }
 };

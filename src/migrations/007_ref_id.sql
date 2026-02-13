@@ -24,3 +24,5 @@ CREATE TRIGGER ref_id_trigger
 BEFORE INSERT ON tbl_referral_leads
 FOR EACH ROW
 EXECUTE FUNCTION generate_ref_id();
+
+-- ALTER SEQUENCE ref_id_seq RESTART WITH 1;

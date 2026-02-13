@@ -89,7 +89,7 @@ export const getIncomingAssignedLeads = async (req, res) => {
       WHERE id = $1 AND role = 'RM'
       LIMIT 1
       `,
-      [rmId]
+      [rmId],
     );
 
     if (rmResult.rows.length === 0) {
@@ -119,6 +119,7 @@ export const getIncomingAssignedLeads = async (req, res) => {
         dsa.name   AS dsa_name,
         dsa.adv_id AS dsa_adv_id,
         dsa.mobile AS dsa_mobile
+    
 
       FROM tbl_referral_leads rl
 
@@ -188,7 +189,6 @@ export const getOutgoingReferralLeads = async (req, res) => {
         -- ✅ Assigned RM (OTHER RM who will work on it)
         assigned_rm.id         AS assigned_rm_id,
         assigned_rm.name       AS assigned_rm_name,
-        assigned_rm.department AS assigned_rm_department,
         assigned_rm.sub_category AS assigned_rm_sub_category
 
       FROM tbl_referral_leads rl
@@ -248,7 +248,7 @@ export const getIncomingCustomerDetailLeads = async (req, res) => {
       WHERE id = $1 AND role = 'RM'
       LIMIT 1
       `,
-      [rmId]
+      [rmId],
     );
 
     if (rmResult.rows.length === 0) {
@@ -437,17 +437,62 @@ export const getIncomingDetailLeads = async (req, res) => {
 
         -- REFERRAL RM
         rrm.id     AS referral_rm_id,
-        rrm.name   AS referral_rm_name
+        rrm.name   AS referral_rm_name,
+
+        -- ✅ UPLOADED DOCUMENTS
+        COALESCE(
+          JSON_AGG(
+            DISTINCT JSONB_BUILD_OBJECT(
+              'id', ld.id,
+              'document_key', ld.document_key,
+              'document_label', ld.document_label,
+              'file_url', ld.file_url,
+              'uploaded_at', ld.uploaded_at
+            )
+          ) FILTER (WHERE ld.id IS NOT NULL),
+          '[]'
+        ) AS uploaded_documents,
+   
+        -- ⏳ REQUIRED / PENDING DOCUMENTS
+        COALESCE(
+          JSON_AGG(
+            DISTINCT JSONB_BUILD_OBJECT(
+              'id', pd.id,
+              'document_key', pd.document_key,
+              'document_label', pd.document_label,
+              'is_mandatory', pd.is_mandatory,
+              'uploaded', pd.uploaded,
+              'created_at', pd.created_at
+            )
+          ) FILTER (WHERE pd.id IS NOT NULL),
+        '[]'
+      ) AS pending_documents
 
       FROM tbl_detail_leads dl
+
       LEFT JOIN tbl_registeredusers dsa ON dsa.id = dl.dsa_id
       LEFT JOIN tbl_registeredusers rrm ON rrm.id = dl.rm_id
       LEFT JOIN tbl_registeredusers arm ON arm.id = dl.assigned_rm_id
+
+      -- 🔗 Uploaded docs
+      LEFT JOIN tbl_detail_lead_documents ld
+      ON ld.detail_lead_id = dl.id
+
+      -- 🔗 Pending docs
+      LEFT JOIN tbl_detail_lead_required_documents pd
+      ON pd.detail_lead_db_id = dl.id
+      AND pd.uploaded = false
 
       WHERE
         dl.assigned_rm_id = $1
         AND dl.rm_id IS DISTINCT FROM $1
         AND dl.status = 'INCOMING_LEAD'
+      
+      GROUP BY
+      dl.id,
+      dsa.id,
+      arm.name,
+      rrm.id
 
       ORDER BY dl.created_at DESC
     `;
@@ -457,55 +502,6 @@ export const getIncomingDetailLeads = async (req, res) => {
     return res.json({ success: true, count: rows.length, leads: rows });
   } catch (err) {
     console.error("Incoming Detail Leads Error:", err);
-    return res.status(500).json({ success: false, message: "Server error" });
-  }
-};
-
-// 🔹 GET OUTGOING DETAIL LEADS (RM ONLY)
-export const getOutgoingDetailLeads = async (req, res) => {
-  try {
-    const rmId = req.user?.id;
-    if (!rmId) {
-      return res.status(403).json({ success: false, message: "Access denied" });
-    }
-
-    const query = `
-      SELECT
-        dl.id,
-        dl.detail_lead_id,
-        dl.lead_name,
-        dl.contact_number,
-        dl.email,
-        dl.department,
-        dl.product_type,
-        dl.sub_category,
-        dl.status,
-        dl.lead_status,
-        dl.created_at,
-
-        -- FORM DATA
-        dl.form_data,
-
-        -- ASSIGNED RM
-        arm.id   AS assigned_rm_id,
-        arm.name AS assigned_rm_name
-
-      FROM tbl_detail_leads dl
-      LEFT JOIN tbl_registeredusers arm ON arm.id = dl.assigned_rm_id
-
-      WHERE
-        dl.rm_id = $1
-        AND dl.assigned_rm_id IS DISTINCT FROM $1
-        AND dl.status = 'INCOMING_LEAD'
-
-      ORDER BY dl.created_at DESC
-    `;
-
-    const { rows } = await pool.query(query, [rmId]);
-
-    return res.json({ success: true, count: rows.length, leads: rows });
-  } catch (err) {
-    console.error("Outgoing Detail Leads Error:", err);
     return res.status(500).json({ success: false, message: "Server error" });
   }
 };
@@ -522,7 +518,9 @@ export const acceptDetailLead = async (req, res) => {
     }
 
     if (!leadId) {
-      return res.status(400).json({ success: false, message: "Lead ID missing" });
+      return res
+        .status(400)
+        .json({ success: false, message: "Lead ID missing" });
     }
 
     const result = await pool.query(
@@ -537,7 +535,7 @@ export const acceptDetailLead = async (req, res) => {
         AND rm_acceptance_status = 'PENDING'
       RETURNING id
       `,
-      [leadId, rmId]
+      [leadId, rmId],
     );
 
     if (result.rowCount === 0) {
@@ -569,7 +567,9 @@ export const rejectDetailLead = async (req, res) => {
     }
 
     if (!leadId) {
-      return res.status(400).json({ success: false, message: "Lead ID missing" });
+      return res
+        .status(400)
+        .json({ success: false, message: "Lead ID missing" });
     }
 
     const result = await pool.query(
@@ -583,7 +583,7 @@ export const rejectDetailLead = async (req, res) => {
         AND rm_acceptance_status = 'PENDING'
       RETURNING id
       `,
-      [leadId, rmId]
+      [leadId, rmId],
     );
 
     if (result.rowCount === 0) {
@@ -627,26 +627,77 @@ export const getOutgoingDetailLead = async (req, res) => {
         dl.department,
         dl.product_type,
         dl.sub_category,
-        dl.status,
+        dl.lead_status,
         dl.created_at,
+        dl.rm_acceptance_status,
+        
+        -- 🔹 DSA DETAILS
+        dsa.id     AS dsa_id,
+        dsa.name   AS dsa_name,
+        dsa.adv_id AS dsa_adv_id,
 
         -- 🔹 Assigned RM DETAILS
         arm.id     AS assigned_rm_id,
         arm.name   AS assigned_rm_name,
-        arm.adv_id AS assigned_rm_adv_id,
-        arm.mobile AS assigned_rm_mobile
+        arm.mobile AS assigned_rm_mobile,
+
+        -- ✅ UPLOADED DOCUMENTS
+        COALESCE(
+          JSON_AGG(
+            DISTINCT JSONB_BUILD_OBJECT(
+              'id', ud.id,
+              'document_key', ud.document_key,
+              'document_label', ud.document_label,
+              'file_url', ud.file_url,
+              'uploaded_at', ud.uploaded_at
+            )
+          ) FILTER (WHERE ud.id IS NOT NULL),
+          '[]'
+        ) AS uploaded_documents,
+
+        -- ⏳ PENDING / REQUIRED DOCUMENTS
+        COALESCE(
+          JSON_AGG(
+            DISTINCT JSONB_BUILD_OBJECT(
+              'id', rd.id,
+              'document_key', rd.document_key,
+              'document_label', rd.document_label,
+              'is_mandatory', rd.is_mandatory,
+              'uploaded', rd.uploaded,
+              'created_at', rd.created_at
+            )
+          ) FILTER (WHERE rd.id IS NOT NULL),
+          '[]'
+        ) AS pending_documents
 
       FROM tbl_detail_leads dl
 
       JOIN tbl_registeredusers arm
         ON arm.id = dl.assigned_rm_id
 
+      LEFT JOIN tbl_registeredusers dsa
+        ON dsa.id = dl.dsa_id
+
+      -- 🔗 Uploaded docs
+      LEFT JOIN tbl_detail_lead_documents ud
+        ON ud.detail_lead_id = dl.id
+
+      -- 🔗 Required / Pending docs
+      LEFT JOIN tbl_detail_lead_required_documents rd
+        ON rd.detail_lead_db_id = dl.id
+        AND rd.uploaded = false
+
       WHERE
         dl.rm_id = $1
         AND dl.assigned_rm_id IS NOT NULL
         AND dl.assigned_rm_id <> $1
 
-      ORDER BY dl.created_at DESC
+      GROUP BY
+        dsa.id,
+        dl.id,
+        arm.id
+
+      ORDER BY dl.created_at DESC;
     `;
 
     const { rows } = await pool.query(query, [rmId]);
@@ -873,7 +924,7 @@ export const getCustomerDetailLeadDocuments = async (req, res) => {
         AND uploaded = false
       ORDER BY created_at ASC
       `,
-      [leadDbId]
+      [leadDbId],
     );
 
     /* 2️⃣ UPLOADED DOCUMENTS */
@@ -888,7 +939,7 @@ export const getCustomerDetailLeadDocuments = async (req, res) => {
       WHERE customer_detail_lead_id = $1
       ORDER BY uploaded_at DESC
       `,
-      [leadDbId]
+      [leadDbId],
     );
 
     return res.status(200).json({

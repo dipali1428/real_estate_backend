@@ -87,20 +87,27 @@ export const verifyRegisterOtp = async (req, res) => {
       return res.status(400).json({ message: "OTP expired or invalid" });
     }
 
-    // Validate OTP with UDO
-    const response = await axios.post(
-      process.env.UDO_VALIDATE_URL,
-      {
-        verifyId: record.verifyId,
-        otp,
-      },
-      {
-        headers: {
-          apikey: process.env.UDO_API_KEY,
-          "Content-Type": "application/json",
+    let response;
+    try {
+      response = await axios.post(
+        process.env.UDO_VALIDATE_URL,
+        {
+          verifyId: record.verifyId,
+          otp,
         },
+        {
+          headers: {
+            apikey: process.env.UDO_API_KEY,
+            "Content-Type": "application/json",
+          },
+        }
+      );
+    } catch (err) {
+      if (err.response?.status === 401) {
+        return res.status(400).json({ message: "Incorrect or expired OTP" });
       }
-    );
+      throw err;
+    }
 
     if (response.data?.error) {
       return res.status(400).json({ message: "Invalid OTP" });
@@ -137,30 +144,38 @@ export const registerPartner = async (req, res) => {
       name,
       email,
       mobile,
+      state,
+      city,
       password,
       confirm_password,
       rm_referral,
       registerToken, // ✅ must come from verify OTP API
-      role,
     } = req.body;
 
-   // Basic validation
-   if (!name || !email || !mobile || !password || !confirm_password || !role)
-    return res.status(400).json({ message: "All fields are required." });
+    // Basic validation
+    if (!name || !email || !mobile || !state || !city || !password || !confirm_password)
+      return res.status(400).json({ message: "All fields are required." });
 
     if (password !== confirm_password)
       return res.status(400).json({ message: "Passwords do not match." });
 
-     // ✅ Validate registerToken (OTP verified)
-    if (!registerToken)
-      return res.status(401).json({ message: "OTP verification required." });
+    // ✅ Validate registerToken (OTP verified)
+    if (!registerToken || typeof registerToken !== "string") {
+      return res.status(401).json({
+        message: "Invalid or missing OTP verification token. Verify OTP again.",
+      });
+    }
 
     let decoded;
     try {
-      decoded = jwt.verify(registerToken, process.env.JWT_SECRET);
-    } catch {
-      return res.status(401).json({ message: "OTP session expired. Verify OTP again." });
+      decoded = jwt.verify(registerToken.trim(), process.env.JWT_SECRET);
+    } catch (err) {
+      console.error("JWT verify error:", err.message);
+      return res.status(401).json({
+        message: "OTP session expired or invalid. Verify OTP again.",
+      });
     }
+
     if (decoded.purpose !== "register")
       return res.status(401).json({ message: "Invalid OTP token." });
 
@@ -217,8 +232,8 @@ export const registerPartner = async (req, res) => {
 
     // ✅ No adv_id in query — PostgreSQL trigger handles it
     const insertQuery = `
-      INSERT INTO tbl_registeredusers (name, email, mobile, password, referred_by_rm, role)
-      VALUES ($1, $2, $3, $4, $5, $6)
+      INSERT INTO tbl_registeredusers (name, email, mobile, state, city, password, referred_by_rm)
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
       RETURNING id, adv_id, name, email, mobile;
     `;
 
@@ -226,9 +241,10 @@ export const registerPartner = async (req, res) => {
       name,
       normalizedEmail,
       mobile,
+      state,
+      city,
       hashedPassword,
       referredByRM,
-      role,
     ]);
 
     const user = rows[0];
@@ -276,6 +292,138 @@ export const registerPartner = async (req, res) => {
           <p style="font-size: 14px; margin: 5px 0 20px;">🌐 <b>Website:</b> <a href="https://www.infinityarthvishva.com" style="color: #2076C7; text-decoration: none;">www.infinityarthvishva.com</a></p>
 
           <p style="font-size: 15px;">Thank you for being a valued part of our advisory network. We look forward to a successful journey together!</p>
+
+          <p style="font-weight: bold; margin-top: 20px;">Best regards,<br/>Team Infinity Arthvishva</p>
+
+          <small style="display: block; color: #888888; font-size: 12px; text-align: center; margin-top: 25px;">
+            This is an automated email. Please do not reply.
+          </small>
+        </div>
+      </div>
+    </div>
+
+        `,
+      });
+    } catch (emailErr) {
+      console.error("Resend Email Error:", emailErr);
+    }
+
+    // 🔸 Respond success
+    return res.status(201).json({
+      message: "Registration successful! A confirmation email has been sent,",
+      user,
+    });
+  } catch (err) {
+    console.error("Register error:", err);
+    return res.status(500).json({ message: "Internal server error." });
+  }
+};
+
+// 🔹 REGISTER PARTNER
+export const customerRegisterPartner = async (req, res) => {
+  try {
+    const {
+      name,
+      email,
+      mobile,
+      state,
+      city,
+      password,
+      confirm_password,
+      role,
+    } = req.body;
+
+    // Basic validation
+    if (!name || !email || !mobile || !state || !city || !password || !confirm_password || !role)
+      return res.status(400).json({ message: "All fields are required." });
+
+    if (password !== confirm_password)
+      return res.status(400).json({ message: "Passwords do not match." });
+
+
+    // Must match mobile/email used during OTP verify (email optional, but if present must match)
+    const normalizedEmail = email.trim().toLowerCase();
+
+
+    // Check Email / Mobile not already registered
+    const emailCheck = await pool.query(
+      `SELECT id FROM tbl_registeredusers WHERE email = $1 LIMIT 1`,
+      [normalizedEmail]
+    );
+    if (emailCheck.rows.length > 0)
+      return res.status(400).json({ message: "Email already registered." });
+
+    const mobileCheck = await pool.query(
+      `SELECT id FROM tbl_registeredusers WHERE mobile = $1 LIMIT 1`,
+      [mobile]
+    );
+    if (mobileCheck.rows.length > 0)
+      return res.status(400).json({ message: "Mobile number already registered." });
+
+    // Hash password
+    const hashedPassword = await bcrypt.hash(password, 10);
+
+    // ✅ No adv_id in query — PostgreSQL trigger handles it
+    const insertQuery = `
+      INSERT INTO tbl_registeredusers (name, email, mobile, state, city, password, role)
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
+      RETURNING id, adv_id, name, email, mobile, role;
+    `;
+
+    const { rows } = await pool.query(insertQuery, [
+      name,
+      normalizedEmail,
+      mobile,
+      state,
+      city,
+      hashedPassword,
+      role,
+    ]);
+
+    const user = rows[0];
+
+    // ✅ Send welcome email via Resend
+    try {
+      await resend.emails.send({
+        from: "Infinity Arthvishva <no-reply@infinityarthvishva.com>",
+        to: normalizedEmail,
+        subject: "Welcome to Infinity Arthvishva!",
+        html: `
+       <div style="font-family: Arial, sans-serif; background-color: #f9f9f9; padding: 5px;">
+          <div style="max-width: 800px; margin: 0 auto; background: #ffffff; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); overflow: hidden;">
+
+           <div style="text-align: center; padding: 20px 0;">
+              <img src="https://www.infinityarthvishva.com/logo.png " alt="Infinity Arthvishva Logo" style="width: 150px; height: auto;" />
+            </div>
+
+            <div style="background: linear-gradient(90deg, #2076C7, #1CADA3); color: #ffffff; padding: 20px 20px;">
+              <h2 style="margin: 0; font-size: 22px;">Account Activated Successfully – Welcome to Infinity Arthvishva</h2>
+            </div>
+
+        <div style="padding: 25px; color: #333333; line-height: 1.6;">
+            <p style="font-size: 16px;">Dear ${name},</p>
+
+          <p style="font-size: 15px;">
+            We&rsquo;re pleased to inform you that your Account has been successfully activated!<br/>
+            Welcome to <b>Infinity Arthvishva.</b>.
+          </p>
+
+          <div style="margin-top: 15px; font-size: 15px;">
+            <p><b>Username:</b> ${normalizedEmail}</p>
+            <p><b>Password:</b> ${confirm_password}</p>
+          </div>
+
+          <p style="margin-top: 20px; font-size: 15px;">
+            You can now log in to your Portal to explore your dashboard, manage portfolio, and access exclusive products tools and resources.
+          </p>
+
+          <hr style="border: none; border-top: 1px solid #e0e0e0; margin: 25px 0;"/>
+
+          <p style="font-size: 14px; margin: 0;">📧 <b>Email:</b> info@infinityarthvishva.com</p>
+          <p style="font-size: 14px; margin: 5px 0;">📞 <b>Toll-Free Number:</b> 1800 532 7600</p>
+          <p style="font-size: 14px; margin: 5px 0 20px;">🌐 <b>Website:</b> <a href="https://www.infinityarthvishva.com" style="color: #2076C7; text-decoration: none;">www.infinityarthvishva.com</a></p>
+
+          <p style="font-size: 15px;">Thank you for being a valued part of our community. We look forward to a successful journey together!</p>
 
           <p style="font-weight: bold; margin-top: 20px;">Best regards,<br/>Team Infinity Arthvishva</p>
 
@@ -427,20 +575,27 @@ export const verifyLoginOtp = async (req, res) => {
       return res.status(400).json({ message: "OTP expired or invalid" });
     }
 
-    // 1️⃣ Validate OTP with UDO
-    const response = await axios.post(
-      process.env.UDO_VALIDATE_URL,
-      {
-        verifyId: record.verifyId,
-        otp,
-      },
-      {
-        headers: {
-          apikey: process.env.UDO_API_KEY,
-          "Content-Type": "application/json",
+    let response;
+    try {
+      response = await axios.post(
+        process.env.UDO_VALIDATE_URL,
+        {
+          verifyId: record.verifyId,
+          otp,
         },
+        {
+          headers: {
+            apikey: process.env.UDO_API_KEY,
+            "Content-Type": "application/json",
+          },
+        }
+      );
+    } catch (err) {
+      if (err.response?.status === 401) {
+        return res.status(400).json({ message: "Incorrect or expired OTP" });
       }
-    );
+      throw err;
+    }
 
     if (response.data.error) {
       return res.status(400).json({ message: "Invalid OTP" });

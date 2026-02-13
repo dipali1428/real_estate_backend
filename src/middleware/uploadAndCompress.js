@@ -6,9 +6,10 @@ import crypto from "crypto";
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
+  limits: { fileSize: 30 * 1024 * 1024 }, // 30MB
 });
 
+// ---------------------------- For Detail Lead Document Uploads ----------------------------
 export const uploadAndCompress = upload.array("documents");
 
 const sanitizeForS3 = (value) =>
@@ -28,7 +29,7 @@ export const compressAndUploadToS3 = async (
   if (isImage) {
     finalBuffer = await sharp(file.buffer)
       .resize({ width: 1200, withoutEnlargement: true })
-      .jpeg({ quality: 70 })
+      .jpeg({ quality: 50 })
       .toBuffer();
 
     contentType = "image/jpeg";
@@ -54,3 +55,34 @@ export const compressAndUploadToS3 = async (
       url: uploadRes.Location, // ✅ THIS IS THE LIVE URL
     };
 };
+
+// ---------------------------- For Profile Picture Uploads ----------------------------
+export const uploadProfileImageMiddleware = upload.single("profile_photo");
+
+export const uploadProfileImageToS3 = async (file, userId) => {
+  if (!file.mimetype.startsWith("image/")) {
+    throw new Error("Only image files are allowed");
+  }
+
+  const buffer = await sharp(file.buffer)
+    .resize({ width: 500, height: 500, fit: "cover" })
+    .jpeg({ quality: 60 })
+    .toBuffer();
+
+  const key = `users/${userId}/profile/profile.jpg`;
+
+  const uploadRes = await s3
+    .upload({
+      Bucket: process.env.S3_BUCKET_NAME,
+      Key: key,
+      Body: buffer,
+      ContentType: "image/jpeg",
+    })
+    .promise();
+
+  return {
+    key: uploadRes.Key,
+    url: uploadRes.Location,
+  };
+};
+   

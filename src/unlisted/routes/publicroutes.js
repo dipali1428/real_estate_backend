@@ -5,9 +5,7 @@ import { getAllShares,getSharePriceGraph,getOverallMarketGraph, getTopMoversPubl
     getAllCompanies
   } from "../controllers/adminController/adminCompany.controller.js";
   
-
 const router = express.Router();
-
 // Public Shares Route
 
 router.get("/check", (req, res) => {
@@ -15,16 +13,12 @@ router.get("/check", (req, res) => {
 });
 
  router.get("/", getAllShares);
-
 router.post('/enquiries',  createEnquiry);
-
 router.get("/:share_id/graph", getSharePriceGraph);
-
-
 router.get("/graph", getOverallMarketGraph);
 
 router.get("/companies",  getAllCompanies);
 router.get("/top-movers", getTopMoversPublic);
 
-
 export default router;
+
