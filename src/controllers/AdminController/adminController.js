@@ -1035,3 +1035,85 @@ export const getAllDetailLeads = async (req, res) => {
     });
   }
 };
+
+// 🔹 EXPORT ALL DETAIL REFERRAL LEADS (ADMIN ONLY)
+export const getAllReferralLeads = async (req, res) => {
+  try {
+    const role = req.user?.role;
+
+    if (role !== "ADMIN") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied.",
+      });
+    }
+
+    const query = `
+      SELECT 
+        rl.id,
+        rl.ref_id,
+
+        -- DSA Details
+        rl.dsa_id,
+        dsa.name AS dsa_name,
+        dsa.email AS dsa_email,
+        dsa.mobile AS dsa_mobile,
+        dsa.city AS dsa_city,
+
+        -- RM Details
+        rl.rm_id,
+        rm.name AS rm_name,
+        rm.email AS rm_email,
+        rm.mobile AS rm_mobile,
+
+        -- Department Head Details
+        rl.department_head_id,
+        dh.name AS department_head_name,
+
+        -- Assigned RM
+        rl.assigned_rm_id,
+        arm.name AS assigned_rm_name,
+
+        -- Lead Details
+        rl.lead_name,
+        rl.contact_number,
+        rl.email AS lead_email,
+        rl.department,
+        rl.sub_category,
+        rl.notes,
+        rl.status,
+        rl.created_at
+
+      FROM tbl_referral_leads rl
+
+      LEFT JOIN tbl_registeredusers dsa 
+        ON rl.dsa_id = dsa.id
+
+      LEFT JOIN tbl_registeredusers rm 
+        ON rl.rm_id = rm.id
+
+      LEFT JOIN tbl_registeredusers dh 
+        ON rl.department_head_id = dh.id
+
+      LEFT JOIN tbl_registeredusers arm 
+        ON rl.assigned_rm_id = arm.id
+
+      ORDER BY rl.id ASC;
+    `;
+
+    const { rows } = await pool.query(query);
+
+    return res.json({
+      success: true,
+      count: rows.length,
+      referral_leads: rows,
+    });
+
+  } catch (error) {
+    console.error("Export Referral Leads Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};

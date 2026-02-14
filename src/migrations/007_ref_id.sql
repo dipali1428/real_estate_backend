@@ -26,3 +26,4 @@ FOR EACH ROW
 EXECUTE FUNCTION generate_ref_id();
 
 -- ALTER SEQUENCE ref_id_seq RESTART WITH 1;
+-- ALTER SEQUENCE public.tbl_referral_leads_id_seq RESTART WITH 10;

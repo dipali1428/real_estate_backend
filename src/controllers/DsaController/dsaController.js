@@ -8,6 +8,7 @@ import {
   uploadProfileImageToS3,
 } from "../../middleware/uploadAndCompress.js";
 import axios from "axios";
+import { getSandboxToken } from "../../services/sandboxAuth.js";
 
 // 🔹 GET PROFILE
 export const getProfile = async (req, res) => {
@@ -54,7 +55,8 @@ export const updateProfileImage = async (req, res) => {
 
     const { key, url } = await uploadProfileImageToS3(file, userId);
 
-    await pool.query(`
+    await pool.query(
+      `
       INSERT INTO tbl_dsa_kyc (user_id, profile_image_key, profile_image_url)
       VALUES ($1, $2, $3)
       ON CONFLICT (user_id)
@@ -856,6 +858,7 @@ export const getAssignedRMForDSA = async (req, res) => {
   }
 };
 
+// 🔹 VERIFY PAN USING SANDBOX API + UPDATE PROFILE
 const formatName = (name = "") => {
   return name
     .toLowerCase()
@@ -868,68 +871,92 @@ const formatName = (name = "") => {
 export const verifyPanAndUpdateProfile = async (req, res) => {
   try {
     const userId = req.user?.id;
-    const { pan } = req.body;
+    const { pan, name_as_per_pan, date_of_birth } = req.body;
 
     if (!userId) {
       return res.status(401).json({ message: "Unauthorized user." });
     }
 
-    if (!pan) {
-      return res.status(400).json({ message: "PAN number is required." });
+    if (!pan || !name_as_per_pan || !date_of_birth) {
+      return res.status(400).json({
+        message: "PAN, Name and Date of Birth are required.",
+      });
     }
 
-    // 🔹 Call QuickeKYC PAN API
+    const token = await getSandboxToken();
+
     const response = await axios.post(
-      process.env.QUICKEKYC_PAN_URL,
+      `${process.env.SANDBOX_BASE_URL}/kyc/pan/verify`,
       {
-        key: process.env.QUICKEKYC_API_KEY,
-        id_number: pan,
+        "@entity": "in.co.sandbox.kyc.pan_verification.request",
+        pan: pan.toUpperCase(),
+        name_as_per_pan,
+        date_of_birth,
+        consent: "Y",
+        reason: "PAN Verification",
       },
       {
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          Authorization: token,
+          "x-api-key": process.env.SANDBOX_API_KEY,
+          "Content-Type": "application/json",
+        },
         timeout: 15000,
       },
     );
 
-    if (
-      response.data?.status !== "success" ||
-      response.data?.status_code !== 200
-    ) {
+    const apiRes = response.data;
+
+    if (apiRes.code !== 200 || !apiRes.data || apiRes.data.status !== "valid") {
       return res.status(400).json({
         message: "PAN verification failed.",
       });
     }
 
-    const panData = response.data.data;
+    if (
+      apiRes.data.name_as_per_pan_match !== true ||
+      apiRes.data.date_of_birth_match !== true
+    ) {
+      return res.status(400).json({
+        message: "PAN details do not match with provided information.",
+      });
+    }
 
-    // 🔹 Format verified name
-    const formattedName = formatName(panData.full_name);
+    // ✅ NEW: Update main user table name + pan + pan_verified
+    const formattedName = formatName(name_as_per_pan);
 
-    // 🔹 Update user profile
-    const updateQuery = `
+    await pool.query(
+      `
       UPDATE tbl_registeredusers
       SET 
-        pan = $1,
-        name = $2,
+        name = $1,
+        pan = $2,
         pan_verified = true,
-        pan_verified_at = NOW(),
         updated_at = NOW()
-      WHERE id = $3;
-    `;
-
-    await pool.query(updateQuery, [panData.pan_number, formattedName, userId]);
+      WHERE id = $3
+      `,
+      [formattedName, apiRes.data.pan, userId],
+    );
 
     return res.status(200).json({
-      message: "PAN verified and profile updated successfully.",
+      message: "PAN verified successfully.",
+      data: {
+        pan: apiRes.data.pan,
+        name: formattedName,
+        category: apiRes.data.category,
+        aadhaar_seeding_status: apiRes.data.aadhaar_seeding_status,
+      },
     });
   } catch (err) {
     console.error("PAN Verification Error:", err?.response?.data || err);
+
     return res.status(500).json({
       message: "PAN verification service failed.",
     });
   }
 };
 
+// Verify Bank Account using Penny Drop API
 const normalizeName = (name = "") =>
   name
     .toUpperCase()
@@ -952,10 +979,39 @@ export const verifyBankPennyDrop = async (req, res) => {
       });
     }
 
-    // 🔹 Fetch user profile name
+    // 🔐 Get Sandbox JWT Token
+    const token = await getSandboxToken();
+
+    // 🔹 Call Sandbox Penny Drop API (GET)
+    const response = await axios.get(
+      `${process.env.SANDBOX_BASE_URL}/bank/${ifsc_code}/accounts/${bank_account_number}/verify`,
+      {
+        headers: {
+          Authorization: token, // ⚠️ NO Bearer
+          "x-api-key": process.env.SANDBOX_API_KEY,
+          "Content-Type": "application/json",
+        },
+        timeout: 20000,
+      }
+    );
+
+    const apiRes = response.data;
+    console.log("Sandbox Penny Drop Response:", apiRes);
+
+    if (
+      apiRes.code !== 200 ||
+      !apiRes.data ||
+      apiRes.data.account_exists !== true
+    ) {
+      return res.status(400).json({
+        message: apiRes?.data?.message || "Bank verification failed",
+      });
+    }
+
+    // Optional: Name match check (recommended)
     const { rows: users } = await pool.query(
       `SELECT name FROM tbl_registeredusers WHERE id = $1`,
-      [userId],
+      [userId]
     );
 
     if (!users.length) {
@@ -963,49 +1019,20 @@ export const verifyBankPennyDrop = async (req, res) => {
     }
 
     const profileName = normalizeName(users[0].name);
+    const bankNameAtBank = normalizeName(apiRes.data.name_at_bank || "");
 
-    // 🔹 Call QuickeKYC Penny Drop API
-    const response = await axios.post(
-      process.env.QUICKEKYC_BANK_VERIFICATION_URL,
-      {
-        key: process.env.QUICKEKYC_API_KEY,
-        id_number: bank_account_number,
-        ifsc: ifsc_code,
-      },
-      {
-        headers: { "Content-Type": "application/json" },
-        timeout: 15000,
-      },
-    );
+    const nameMatched =
+      profileName.includes(bankNameAtBank) ||
+      bankNameAtBank.includes(profileName);
 
-    const apiRes = response.data;
-    console.log("Bank Data", apiRes);
-
-    if (
-      apiRes.status !== "success" ||
-      !apiRes.data ||
-      apiRes.data.account_exists !== true
-    ) {
+    if (!nameMatched) {
       return res.status(400).json({
-        message: "Bank verification failed",
+        message: "Bank account holder name does not match profile name",
+        account_holder_name: apiRes.data.name_at_bank,
       });
     }
 
-    // // 🔹 Name match (PROFILE vs API ACCOUNT HOLDER)
-    // const bankAccountHolderName = normalizeName(apiRes.data.full_name || "");
-
-    // const nameMatched =
-    //   profileName.includes(bankAccountHolderName) ||
-    //   bankAccountHolderName.includes(profileName);
-
-    // if (!nameMatched) {
-    //   return res.status(400).json({
-    //     message: "Bank account holder name does not match profile name",
-    //     account_holder_name: apiRes.data.full_name,
-    //   });
-    // }
-
-    // 🔹 UPSERT into tbl_dsa_kyc (USING FRONTEND BANK NAME)
+    // 🔹 UPSERT into tbl_dsa_kyc
     await pool.query(
       `
       INSERT INTO tbl_dsa_kyc (
@@ -1013,9 +1040,10 @@ export const verifyBankPennyDrop = async (req, res) => {
         bank_name,
         bank_account_number,
         ifsc_code,
-        bank_verified
+        bank_verified,
+        updated_at
       )
-      VALUES ($1, $2, $3, $4, true)
+      VALUES ($1, $2, $3, $4, true, NOW())
       ON CONFLICT (user_id)
       DO UPDATE SET
         bank_name = EXCLUDED.bank_name,
@@ -1024,22 +1052,23 @@ export const verifyBankPennyDrop = async (req, res) => {
         bank_verified = true,
         updated_at = NOW()
       `,
-      [userId, bank_name, bank_account_number, ifsc_code],
+      [userId, bank_name, bank_account_number, ifsc_code]
     );
 
     return res.status(200).json({
       status: "success",
-      message: "Bank verified successfully",
+      message: apiRes.data.message,
       data: {
-        bank_name, // frontend value
-        account_holder_name: apiRes.data.full_name, // from penny drop
-        txn_ref_id: apiRes.data.txn_ref_id,
+        bank_name,
+        account_holder_name: apiRes.data.name_at_bank,
+        utr: apiRes.data.utr,
+        amount_deposited: apiRes.data.amount_deposited,
       },
     });
   } catch (error) {
     console.error(
       "Bank Verification Error:",
-      error?.response?.data || error.message,
+      error?.response?.data || error.message
     );
 
     return res.status(500).json({
@@ -1082,6 +1111,176 @@ export const refreshToken = async (req, res) => {
 
     return res.status(401).json({
       message: "Invalid or expired token.",
+    });
+  }
+};
+
+// 🔹 Generate Aadhaar OTP
+export const generateAadhaarOtp = async (req, res) => {
+  try {
+    const { aadhaar_number } = req.body;
+
+    if (!aadhaar_number || aadhaar_number.length !== 12) {
+      return res.status(400).json({
+        message: "Valid 12-digit Aadhaar number is required",
+      });
+    }
+
+    // 🔐 Step 1: Get JWT Token
+    const token = await getSandboxToken();
+
+    // 🔹 Step 2: Call Aadhaar OTP API
+    const response = await axios.post(
+      `${process.env.SANDBOX_BASE_URL}/kyc/aadhaar/okyc/otp`,
+      {
+        "@entity": "in.co.sandbox.kyc.aadhaar.okyc.otp.request",
+        aadhaar_number,
+        consent: "Y",
+        reason: "Aadhaar Verification",
+      },
+      {
+        headers: {
+          Authorization: token, // ⚠️ NO Bearer
+          "x-api-key": process.env.SANDBOX_API_KEY,
+          "x-api-version": process.env.SANDBOX_API_VERSION,
+          "Content-Type": "application/json",
+        },
+        timeout: 15000,
+      },
+    );
+
+    const apiRes = response.data;
+
+    if (apiRes.code !== 200) {
+      return res.status(400).json({
+        message: apiRes.message || "OTP generation failed",
+      });
+    }
+
+    return res.status(200).json({
+      status: "success",
+      message: apiRes?.data?.message || "OTP sent successfully",
+      reference_id: apiRes?.data?.reference_id,
+      transaction_id: apiRes?.transaction_id,
+    });
+  } catch (error) {
+    console.error("Aadhaar OTP Error:", error?.response?.data || error.message);
+
+    return res.status(500).json({
+      message: "Aadhaar OTP service failed",
+    });
+  }
+};
+
+export const verifyAadhaarOtp = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    const { reference_id, otp, aadhaar_number } = req.body;
+
+    if (!userId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+
+    if (!reference_id || !otp || !aadhaar_number) {
+      return res.status(400).json({
+        message: "Reference ID, OTP and Aadhaar number are required",
+      });
+    }
+
+    // 🔐 Get Sandbox JWT
+    const token = await getSandboxToken();
+
+    // 🔹 Call Aadhaar Verify API
+    const response = await axios.post(
+      `${process.env.SANDBOX_BASE_URL}/kyc/aadhaar/okyc/otp/verify`,
+      {
+        "@entity": "in.co.sandbox.kyc.aadhaar.okyc.request",
+        reference_id: String(reference_id),
+        otp: String(otp),
+      },
+      {
+        headers: {
+          Authorization: token, // ⚠️ NO Bearer
+          "x-api-key": process.env.SANDBOX_API_KEY,
+          "x-api-version": process.env.SANDBOX_API_VERSION,
+          "Content-Type": "application/json",
+        },
+        timeout: 30000,
+      },
+    );
+
+    const apiRes = response.data;
+
+    // 🔴 Handle invalid OTP / expired
+    if (!apiRes?.data || apiRes.data.status !== "VALID") {
+      return res.status(400).json({
+        message: apiRes?.data?.message || "Aadhaar verification failed",
+      });
+    }
+
+    // ✅ Aadhaar Verified → UPSERT in tbl_dsa_kyc
+    await pool.query(
+      `
+      INSERT INTO tbl_dsa_kyc (
+        user_id,
+        aadhaar_number,
+        aadhaar_verified,
+        aadhaar_kyc_data,
+        updated_at
+      )
+      VALUES ($1, $2, true, $3, NOW())
+      ON CONFLICT (user_id)
+      DO UPDATE SET
+        aadhaar_number = EXCLUDED.aadhaar_number,
+        aadhaar_verified = true,
+        aadhaar_kyc_data = EXCLUDED.aadhaar_kyc_data,
+        updated_at = NOW()
+      `,
+      [
+        userId,
+        aadhaar_number,
+        JSON.stringify(apiRes.data)
+      ],
+    );
+
+    // 🔹 Optional: Check if full KYC complete
+    // const { rows } = await pool.query(
+    //   `SELECT bank_verified, aadhaar_verified, gst_verified
+    //    FROM tbl_dsa_kyc WHERE user_id = $1`,
+    //   [userId]
+    // );
+
+    // if (rows.length) {
+    //   const { bank_verified, aadhaar_verified, gst_verified } = rows[0];
+
+    //   if (bank_verified && aadhaar_verified) {
+    //     await pool.query(
+    //       `UPDATE tbl_dsa_kyc
+    //        SET kyc_completed = true, updated_at = NOW()
+    //        WHERE user_id = $1`,
+    //       [userId]
+    //     );
+    //   }
+    // }
+
+    return res.status(200).json({
+      status: "success",
+      message: "Aadhaar verified successfully",
+      data: {
+        name: apiRes.data.name,
+        gender: apiRes.data.gender,
+        date_of_birth: apiRes.data.date_of_birth,
+        aadhaar_verified: true,
+      },
+    });
+  } catch (error) {
+    console.error(
+      "Aadhaar Verify Error:",
+      error?.response?.data || error.message,
+    );
+
+    return res.status(500).json({
+      message: "Aadhaar verification service failed",
     });
   }
 };
