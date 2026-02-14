@@ -174,19 +174,27 @@ export const uploadSharesWithHistory = async (req, res) => {
     if (!req.file)
       return res.status(400).json({ message: "Excel file is required" });
 
+    const client = await pool.connect();
+
     try {
+      await client.query("BEGIN");
+
       const workbook = xlsx.readFile(req.file.path);
       const sheet = workbook.Sheets[workbook.SheetNames[0]];
       const rows = xlsx.utils.sheet_to_json(sheet);
 
       let processed = 0;
+      let skipped = 0;
+
+      const excelShareNames = [];
 
       for (const rawRow of rows) {
-      const shares_name = (rawRow["Shares Name"] || "")
-  .toString()
-  .replace(/\s+/g, " ")  // remove multiple spaces + line breaks
-  .trim();
 
+        const shares_name = (rawRow["Shares Name"] || "")
+          .toString()
+          .replace(/\s+/g, " ")
+          .trim()
+          .toUpperCase();
 
         const price = parseFloat(
           (rawRow["Price"] || "")
@@ -194,7 +202,13 @@ export const uploadSharesWithHistory = async (req, res) => {
             .replace(/[^0-9.]/g, "")
         );
 
-        if (!shares_name || isNaN(price)) continue;
+        if (!shares_name || isNaN(price) || price <= 0) {
+          skipped++;
+          continue;
+        }
+
+        // Store normalized lowercase name for later comparison
+        excelShareNames.push(shares_name.toLowerCase().trim());
 
         const logo_url = rawRow["Logo URL"] || null;
         const min_lot_size =
@@ -204,64 +218,100 @@ export const uploadSharesWithHistory = async (req, res) => {
         const depository_applicable =
           rawRow["Depository Applicable"] || null;
 
-        /* ==============================
-           1️⃣ INSERT OR UPDATE SHARES
-           ============================== */
+        let shareId;
 
-        const result = await pool.query(
-          `
-          INSERT INTO shares
-            (shares_name, logo_url, price, depository_applicable, min_lot_size, created_at, updated_at)
-          VALUES ($1,$2,$3,$4,$5,NOW(),NOW())
-          ON CONFLICT (shares_name)
-          DO UPDATE SET
-            price = EXCLUDED.price,
-            logo_url = COALESCE(EXCLUDED.logo_url, shares.logo_url),
-            min_lot_size = COALESCE(EXCLUDED.min_lot_size, shares.min_lot_size),
-            depository_applicable = COALESCE(EXCLUDED.depository_applicable, shares.depository_applicable),
-            updated_at = NOW()
-          RETURNING id
-          `,
-          [
-            shares_name,
-            logo_url,
-            price,
-            depository_applicable,
-            min_lot_size,
-          ]
+        const existing = await client.query(
+          `SELECT id FROM shares
+           WHERE LOWER(TRIM(shares_name)) = LOWER(TRIM($1))`,
+          [shares_name]
         );
 
-        const shareId = result.rows[0].id;
+        if (existing.rows.length > 0) {
 
-        /* ==============================
-           2️⃣ INSERT OR UPDATE TODAY IN HISTORY
-           ============================== */
+          shareId = existing.rows[0].id;
 
-        await pool.query(
-          `
-          INSERT INTO share_price_history (share_id, price, price_date)
-          VALUES ($1, $2, CURRENT_DATE)
-          ON CONFLICT (share_id, price_date)
-          DO UPDATE SET price = EXCLUDED.price
-          `,
+          await client.query(
+            `UPDATE shares
+             SET price = $1,
+                 logo_url = COALESCE($2, logo_url),
+                 min_lot_size = COALESCE($3, min_lot_size),
+                 depository_applicable = COALESCE($4, depository_applicable),
+                 is_active = true,
+                 updated_at = NOW()
+             WHERE id = $5`,
+            [
+              price,
+              logo_url,
+              min_lot_size,
+              depository_applicable,
+              shareId,
+            ]
+          );
+
+        } else {
+
+          const insert = await client.query(
+            `INSERT INTO shares
+              (shares_name, logo_url, price, depository_applicable, min_lot_size, is_active, created_at, updated_at)
+             VALUES ($1,$2,$3,$4,$5,true,NOW(),NOW())
+             RETURNING id`,
+            [
+              shares_name,
+              logo_url,
+              price,
+              depository_applicable,
+              min_lot_size,
+            ]
+          );
+
+          shareId = insert.rows[0].id;
+        }
+
+        await client.query(
+          `INSERT INTO share_price_history (share_id, price, price_date)
+           VALUES ($1, $2, CURRENT_DATE)
+           ON CONFLICT (share_id, price_date)
+           DO UPDATE SET price = EXCLUDED.price`,
           [shareId, price]
         );
 
         processed++;
       }
 
+      // 🔥 SOFT DELETE LOGIC (IMPORTANT PART)
+
+      if (excelShareNames.length > 0) {
+
+        await client.query(
+          `UPDATE shares
+           SET is_active = false
+           WHERE LOWER(TRIM(shares_name)) NOT IN (${excelShareNames
+             .map((_, i) => `$${i + 1}`)
+             .join(",")})`,
+          excelShareNames
+        );
+      }
+
+      await client.query("COMMIT");
       fs.unlinkSync(req.file.path);
 
       res.json({
         message: "Excel processed successfully",
         rowsProcessed: processed,
+        rowsSkipped: skipped,
       });
+
     } catch (error) {
+      await client.query("ROLLBACK");
       console.error("UPLOAD EXCEL ERROR:", error);
       res.status(500).json({ message: "Failed to process Excel file" });
+    } finally {
+      client.release();
     }
   });
 };
+
+
 /* ===========================
    GRAPH API
 =========================== */

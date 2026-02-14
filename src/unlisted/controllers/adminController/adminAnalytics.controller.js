@@ -199,7 +199,7 @@ export const exportSharesCSV = async (req, res) => {
     `);
 
     const parser = new Parser({
-      fields: ["share_id","company_id","price","quantity","min_lot_size","min_investment","depository","createdat","updatedat"]
+      fields: ["share_id", "company_id", "price", "quantity", "min_lot_size", "min_investment", "depository", "createdat", "updatedat"]
     });
     const csv = parser.parse(result.rows);
 

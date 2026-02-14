@@ -1,25 +1,207 @@
 import pool from "../../../config/db.js";
+import bcrypt from "bcrypt";
 
-export const userProfile = async (req, res) => {
+/* ===============================
+   GET USER PROFILE
+================================= */
+export const getUserProfile = async (req, res) => {
   try {
     const userId = req.user.id;
 
     const { rows } = await pool.query(
-      `SELECT id, name, email FROM tbl_registeredusers WHERE id = $1`,
+      `SELECT id, name, email
+       FROM tbl_registeredusers
+       WHERE id = $1`,
       [userId]
     );
 
-    if (!rows[0]) {
-      return res.status(404).json({ message: "User not found" });
+    if (!rows.length) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
     }
 
-    res.json({
+    res.status(200).json({
       success: true,
       data: rows[0],
     });
-  } catch (err) {
-    console.error("Profile error:", err);
-    res.status(500).json({ message: "Internal server error" });
+
+  } catch (error) {
+    console.error("Get Profile Error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
   }
 };
- 
+
+
+/* ===============================
+   UPDATE PROFILE (NO IMAGE)
+================================= */
+export const updateUserProfile = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { name, mobile } = req.body;
+
+    // Validate name
+    if (name && name.trim().length < 3) {
+      return res.status(400).json({
+        success: false,
+        message: "Name must be at least 3 characters",
+      });
+    }
+
+    // Check mobile uniqueness (since mobile is UNIQUE)
+    if (mobile) {
+      const mobileCheck = await pool.query(
+        `SELECT id FROM tbl_registeredusers 
+         WHERE mobile = $1 AND id != $2`,
+        [mobile, userId]
+      );
+
+      if (mobileCheck.rows.length > 0) {
+        return res.status(400).json({
+          success: false,
+          message: "Mobile number already exists",
+        });
+      }
+    }
+
+    // Update directly (no separate user existence check needed)
+    const result = await pool.query(
+      `UPDATE tbl_registeredusers
+       SET name = COALESCE($1, name),
+           mobile = COALESCE($2, mobile),
+           updated_at = NOW()
+       WHERE id = $3
+       RETURNING id, name, email, mobile`,
+      [name || null, mobile || null, userId]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Profile updated successfully",
+      data: result.rows[0],
+    });
+
+  } catch (error) {
+    console.error("Update Profile Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+
+/* ===============================
+   CHANGE PASSWORD
+================================= */
+export const changePassword = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { currentPassword, newPassword } = req.body;
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({
+        success: false,
+        message: "Both current and new password are required",
+      });
+    }
+
+    if (newPassword.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: "New password must be at least 6 characters",
+      });
+    }
+
+    const { rows } = await pool.query(
+      `SELECT password FROM tbl_registeredusers WHERE id = $1`,
+      [userId]
+    );
+
+    if (!rows.length) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    const isMatch = await bcrypt.compare(
+      currentPassword,
+      rows[0].password
+    );
+
+    if (!isMatch) {
+      return res.status(400).json({
+        success: false,
+        message: "Current password is incorrect",
+      });
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+    await pool.query(
+      `UPDATE tbl_registeredusers
+       SET password = $1, updated_at = NOW()
+       WHERE id = $2`,
+      [hashedPassword, userId]
+    );
+
+    res.status(200).json({
+      success: true,
+      message: "Password changed successfully",
+    });
+
+  } catch (error) {
+    console.error("Change Password Error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+
+/* ===============================
+   DELETE ACCOUNT
+================================= */
+export const deleteAccount = async (req, res) => {
+  try {
+    const userId = req.user.id;
+
+    const { rowCount } = await pool.query(
+      `DELETE FROM tbl_registeredusers WHERE id = $1`,
+      [userId]
+    );
+
+    if (!rowCount) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Account deleted successfully",
+    });
+
+  } catch (error) {
+    console.error("Delete Account Error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};

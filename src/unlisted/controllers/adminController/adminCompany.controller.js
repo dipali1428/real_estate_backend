@@ -145,7 +145,8 @@ const deleteCompany = async (req, res) => {
   }
 };
 
-export {  getAllCompanies,
+export {
+  getAllCompanies,
   updateCompany,
   deleteCompany
 

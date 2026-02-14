@@ -20,6 +20,8 @@ router.use("/auth", unlistedUserRoutes); // or auth.routes.js if separate
 =========================== */
 router.use("/user", authenticateToken, unlistedUserRoutes);
 
+
+
 /* ===========================
    ADMIN ROUTES
 =========================== */

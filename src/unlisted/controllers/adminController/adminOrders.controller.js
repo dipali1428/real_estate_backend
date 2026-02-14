@@ -4,7 +4,7 @@ import pool from "../../../config/db.js";
    GET ALL ORDERS
 =========================== */
 export const getAllOrders = async (req, res) => {
-   try {
+  try {
     const result = await pool.query(`
       SELECT 
         o.id AS order_id,
@@ -20,7 +20,7 @@ export const getAllOrders = async (req, res) => {
       ORDER BY o.created_at DESC
     `);
     res.json(result.rows);
- } catch (err) {
+  } catch (err) {
     console.error(err);
     res.status(500).json({ error: err.message });
   }
