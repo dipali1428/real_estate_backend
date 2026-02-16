@@ -1,13 +1,12 @@
+import axios from "axios";
 import pool from "../../config/db.js";
+import { s3 } from "../../config/s3.js";
+import bcrypt from "bcrypt";
+
 import { getFinancialYear } from "../../utils/generateFinancialYear.js";
 import { getSubCategoryPrefix } from "../../utils/generateFinancialYear.js";
-import bcrypt from "bcrypt";
-import { s3 } from "../../config/s3.js";
-import {
-  compressAndUploadToS3,
-  uploadProfileImageToS3,
-} from "../../middleware/uploadAndCompress.js";
-import axios from "axios";
+
+import { compressAndUploadToS3, uploadProfileImageToS3 } from "../../middleware/uploadAndCompress.js";
 import { getSandboxToken } from "../../services/sandboxAuth.js";
 
 // 🔹 GET PROFILE
@@ -190,7 +189,7 @@ export const getReferralLeads = async (req, res) => {
         rl.department,
         rl.sub_category,
         rl.notes,
-        rl.status,
+        rl.referral_lead_status,
         rl.created_at
       FROM tbl_referral_leads rl
       WHERE rl.dsa_id = $1
@@ -858,6 +857,44 @@ export const getAssignedRMForDSA = async (req, res) => {
   }
 };
 
+// 🔹 REFRESH TOKEN (Mobile)
+export const refreshToken = async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+
+    if (!authHeader || !authHeader.startsWith("Bearer "))
+      return res.status(401).json({ message: "Token missing." });
+
+    const token = authHeader.split(" ")[1];
+
+    // Verify existing token
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    // Re-sign token with extended expiry
+    const newToken = jwt.sign(
+      {
+        id: decoded.id,
+        adv_id: decoded.adv_id,
+        email: decoded.email,
+        role: decoded.role,
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: "30h" },
+    );
+
+    return res.status(200).json({
+      message: "Token refreshed successfully.",
+      token: newToken,
+    });
+  } catch (err) {
+    console.error("Refresh Token Error:", err);
+
+    return res.status(401).json({
+      message: "Invalid or expired token.",
+    });
+  }
+};
+
 // 🔹 VERIFY PAN USING SANDBOX API + UPDATE PROFILE
 const formatName = (name = "") => {
   return name
@@ -979,6 +1016,23 @@ export const verifyBankPennyDrop = async (req, res) => {
       });
     }
 
+    // 🔹 Get user & PAN verification status first
+    const { rows: users } = await pool.query(
+      `SELECT name, pan_verified FROM tbl_registeredusers WHERE id = $1`,
+      [userId],
+    );
+
+    if (!users.length) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    // 🚨 NEW: Block bank verification if PAN not verified
+    if (!users[0].pan_verified) {
+      return res.status(400).json({
+        message: "Please verify your PAN first before bank verification.",
+      });
+    }
+
     // 🔐 Get Sandbox JWT Token
     const token = await getSandboxToken();
 
@@ -992,11 +1046,10 @@ export const verifyBankPennyDrop = async (req, res) => {
           "Content-Type": "application/json",
         },
         timeout: 20000,
-      }
+      },
     );
 
     const apiRes = response.data;
-    console.log("Sandbox Penny Drop Response:", apiRes);
 
     if (
       apiRes.code !== 200 ||
@@ -1008,22 +1061,26 @@ export const verifyBankPennyDrop = async (req, res) => {
       });
     }
 
-    // Optional: Name match check (recommended)
-    const { rows: users } = await pool.query(
-      `SELECT name FROM tbl_registeredusers WHERE id = $1`,
-      [userId]
-    );
-
-    if (!users.length) {
-      return res.status(404).json({ message: "User not found" });
-    }
 
     const profileName = normalizeName(users[0].name);
     const bankNameAtBank = normalizeName(apiRes.data.name_at_bank || "");
 
-    const nameMatched =
-      profileName.includes(bankNameAtBank) ||
-      bankNameAtBank.includes(profileName);
+    // Split into tokens & remove very small words (like A, K, M)
+    const profileTokens = profileName.split(" ").filter(token => token.length > 1);
+
+    const bankTokens = bankNameAtBank.split(" ").filter(token => token.length > 1);
+
+    if (!profileTokens.length || !bankTokens.length) {
+      return res.status(400).json({
+        message: "Unable to validate bank account holder name",
+      });
+    }
+
+    // Count matching words
+    const matchCount = profileTokens.filter(token => bankTokens.includes(token)).length;
+
+    // Require at least 1 meaningful word match
+    const nameMatched = matchCount >= 1;
 
     if (!nameMatched) {
       return res.status(400).json({
@@ -1052,7 +1109,7 @@ export const verifyBankPennyDrop = async (req, res) => {
         bank_verified = true,
         updated_at = NOW()
       `,
-      [userId, bank_name, bank_account_number, ifsc_code]
+      [userId, bank_name, bank_account_number, ifsc_code],
     );
 
     return res.status(200).json({
@@ -1068,49 +1125,11 @@ export const verifyBankPennyDrop = async (req, res) => {
   } catch (error) {
     console.error(
       "Bank Verification Error:",
-      error?.response?.data || error.message
+      error?.response?.data || error.message,
     );
 
     return res.status(500).json({
       message: "Bank verification service failed",
-    });
-  }
-};
-
-// 🔹 REFRESH TOKEN (Mobile)
-export const refreshToken = async (req, res) => {
-  try {
-    const authHeader = req.headers.authorization;
-
-    if (!authHeader || !authHeader.startsWith("Bearer "))
-      return res.status(401).json({ message: "Token missing." });
-
-    const token = authHeader.split(" ")[1];
-
-    // Verify existing token
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-    // Re-sign token with extended expiry
-    const newToken = jwt.sign(
-      {
-        id: decoded.id,
-        adv_id: decoded.adv_id,
-        email: decoded.email,
-        role: decoded.role,
-      },
-      process.env.JWT_SECRET,
-      { expiresIn: "30h" },
-    );
-
-    return res.status(200).json({
-      message: "Token refreshed successfully.",
-      token: newToken,
-    });
-  } catch (err) {
-    console.error("Refresh Token Error:", err);
-
-    return res.status(401).json({
-      message: "Invalid or expired token.",
     });
   }
 };
@@ -1236,11 +1255,7 @@ export const verifyAadhaarOtp = async (req, res) => {
         aadhaar_kyc_data = EXCLUDED.aadhaar_kyc_data,
         updated_at = NOW()
       `,
-      [
-        userId,
-        aadhaar_number,
-        JSON.stringify(apiRes.data)
-      ],
+      [userId, aadhaar_number, JSON.stringify(apiRes.data)],
     );
 
     // 🔹 Optional: Check if full KYC complete
