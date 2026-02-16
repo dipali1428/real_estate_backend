@@ -103,7 +103,7 @@ router.post('/logout', authenticateToken, (req, res) => {
 
 router.put('/updateprofile', authenticateToken, updateUserProfile);
 
-router.put('/change-password', authenticateToken, changePassword);
+router.put('/change-password', authenticateToken,  changePassword );
 
 router.delete('/delete-account', authenticateToken, deleteAccount);
 

@@ -17,6 +17,8 @@ import {
   verifyBankPennyDrop,
   refreshToken,
   updateProfileImage,
+  generateAadhaarOtp,
+  verifyAadhaarOtp,
 } from "../../controllers/DsaController/dsaController.js";
 import { uploadAndCompress, uploadProfileImageMiddleware } from "../../middleware/uploadAndCompress.js";
 import {
@@ -55,4 +57,6 @@ router.get("/get-assigned-rm", authenticateToken, requireDsa, getAssignedRMForDS
 // Verification routes
 router.post("/verify-pan", authenticateToken, requireDsa, verifyPanAndUpdateProfile);
 router.post("/verify-bank", authenticateToken, requireDsa, verifyBankPennyDrop);
+router.post("/aadhaar/generate-otp", authenticateToken, requireDsa, generateAadhaarOtp);
+router.post("/aadhaar/verify-otp", authenticateToken, requireDsa, verifyAadhaarOtp);
 export default router;

@@ -31,7 +31,7 @@ import { createEnquiry, getAllEnquiries } from '../controllers/adminController/e
 
 const router = express.Router();
 
-/* ===========================
+/* ==========
    TEST
 =========================== */
 router.get("/test", (req, res) => res.send("Admin routes working ✅"));

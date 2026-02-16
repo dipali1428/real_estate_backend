@@ -45,6 +45,7 @@ router.get("/shares/pending-updates", adminAuth, getPendingShareUpdates);
    BULK OPERATIONS
 =========================== */
 router.post("/shares/bulk-approve", adminAuth, bulkApproveShares);
+
 router.post("/companies/bulk-delete", adminAuth, bulkDeleteCompanies);
 
 /* ===========================
@@ -52,6 +53,7 @@ router.post("/companies/bulk-delete", adminAuth, bulkDeleteCompanies);
 =========================== */
 router.get("/alerts/pending-transactions", adminAuth, getPendingTransactionAlerts);
 router.get("/alerts/high-investment", adminAuth, getHighInvestmentShares);
+
 
 /* ===========================
    LOGS

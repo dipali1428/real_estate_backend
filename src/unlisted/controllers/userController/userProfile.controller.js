@@ -43,18 +43,38 @@ export const getUserProfile = async (req, res) => {
 export const updateUserProfile = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { name, mobile } = req.body;
+    let { name, mobile } = req.body;
 
-    // Validate name
-    if (name && name.trim().length < 3) {
+    if (!name && !mobile) {
       return res.status(400).json({
         success: false,
-        message: "Name must be at least 3 characters",
+        message: "At least one field (name or mobile) is required",
       });
     }
 
-    // Check mobile uniqueness (since mobile is UNIQUE)
+    if (name) {
+      name = name.trim();
+      if (name.length < 3) {
+        return res.status(400).json({
+          success: false,
+          message: "Name must be at least 3 characters",
+        });
+      }
+    }
+
     if (mobile) {
+      mobile = mobile.trim();
+
+      // Basic mobile validation (10 digits)
+      const mobileRegex = /^[0-9]{10}$/;
+
+      if (!mobileRegex.test(mobile)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid mobile number format",
+        });
+      }
+
       const mobileCheck = await pool.query(
         `SELECT id FROM tbl_registeredusers 
          WHERE mobile = $1 AND id != $2`,
@@ -69,7 +89,6 @@ export const updateUserProfile = async (req, res) => {
       }
     }
 
-    // Update directly (no separate user existence check needed)
     const result = await pool.query(
       `UPDATE tbl_registeredusers
        SET name = COALESCE($1, name),
@@ -103,13 +122,14 @@ export const updateUserProfile = async (req, res) => {
 };
 
 
+
 /* ===============================
    CHANGE PASSWORD
 ================================= */
 export const changePassword = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { currentPassword, newPassword } = req.body;
+    let { currentPassword, newPassword } = req.body;
 
     if (!currentPassword || !newPassword) {
       return res.status(400).json({
@@ -118,6 +138,9 @@ export const changePassword = async (req, res) => {
       });
     }
 
+    currentPassword = currentPassword.trim();
+    newPassword = newPassword.trim();
+
     if (newPassword.length < 6) {
       return res.status(400).json({
         success: false,
@@ -125,12 +148,19 @@ export const changePassword = async (req, res) => {
       });
     }
 
-    const { rows } = await pool.query(
+    if (currentPassword === newPassword) {
+      return res.status(400).json({
+        success: false,
+        message: "New password cannot be same as current password",
+      });
+    }
+
+    const user = await pool.query(
       `SELECT password FROM tbl_registeredusers WHERE id = $1`,
       [userId]
     );
 
-    if (!rows.length) {
+    if (user.rows.length === 0) {
       return res.status(404).json({
         success: false,
         message: "User not found",
@@ -139,7 +169,7 @@ export const changePassword = async (req, res) => {
 
     const isMatch = await bcrypt.compare(
       currentPassword,
-      rows[0].password
+      user.rows[0].password
     );
 
     if (!isMatch) {
@@ -149,23 +179,24 @@ export const changePassword = async (req, res) => {
       });
     }
 
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    const hashedPassword = await bcrypt.hash(newPassword, 12);
 
     await pool.query(
       `UPDATE tbl_registeredusers
-       SET password = $1, updated_at = NOW()
+       SET password = $1,
+           updated_at = NOW()
        WHERE id = $2`,
       [hashedPassword, userId]
     );
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "Password changed successfully",
     });
 
   } catch (error) {
     console.error("Change Password Error:", error);
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Internal server error",
     });

@@ -13,10 +13,7 @@ CREATE TABLE
     kyc_completed BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    COLUMN profile_image_key TEXT,
-    COLUMN profile_image_url TEXT
+    profile_image_key TEXT,
+    profile_image_url TEXT,
+    aadhaar_kyc_data JSONB
   );
-
-ALTER TABLE tbl_dsa_kyc
-ADD COLUMN profile_image_key TEXT,
-ADD COLUMN profile_image_url TEXT;
