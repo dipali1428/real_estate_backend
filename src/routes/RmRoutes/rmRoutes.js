@@ -14,10 +14,12 @@ import {
   getOutgoingDetailLead,
   acceptDetailLead,
   rejectDetailLead,
+  updateReferralLeadStatus,
 } from "../../controllers/RmController/rmController.js";
 
 const router = express.Router();
 router.get("/get-referral-leads", authenticateToken, getReferralLeads);
+router.put("/:leadId/referral-status",authenticateToken,updateReferralLeadStatus);
 router.get("/get-incoming-assigned-lead", authenticateToken, getIncomingAssignedLeads);
 router.get("/get-outgoing-assigned-lead", authenticateToken, getOutgoingReferralLeads);
 router.get("/get-mydsa", authenticateToken, getReferredDSAs);

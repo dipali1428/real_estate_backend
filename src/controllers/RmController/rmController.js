@@ -25,6 +25,7 @@ export const getReferralLeads = async (req, res) => {
         rl.sub_category,
         rl.notes,
         rl.status,
+        rl.referral_lead_status,
         rl.created_at,
 
         -- 🔹 DSA DETAILS
@@ -61,6 +62,83 @@ export const getReferralLeads = async (req, res) => {
     });
   } catch (error) {
     console.error("RM MY_REFERRAL Leads Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+// 🔹 UPDATE REFERRAL LEAD STATUS (RM ONLY)
+export const updateReferralLeadStatus = async (req, res) => {
+  try {
+    const rmId = req.user?.id;
+    const role = req.user?.role;
+    const { leadId } = req.params;
+    const { referral_lead_status } = req.body;
+
+    if (!rmId || role !== "RM") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied",
+      });
+    }
+
+    if (!referral_lead_status) {
+      return res.status(400).json({
+        success: false,
+        message: "referral_lead_status is required",
+      });
+    }
+
+    // ✅ Allowed referral lead statuses
+    const allowedStatuses = [
+      "SUBMITTED",
+      "IN_PROGRESS",
+      "FOLLOW_UP",
+      "COMPLETED",
+      "REJECTED",
+    ];
+
+    if (!allowedStatuses.includes(referral_lead_status)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid referral_lead_status value",
+      });
+    }
+
+    const query = `
+      UPDATE tbl_referral_leads rl
+      SET referral_lead_status = $1
+      WHERE rl.id = $2
+        AND rl.assigned_rm_id = $3
+      RETURNING 
+        rl.id,
+        rl.ref_id,
+        rl.referral_lead_status;
+    `;
+
+    const { rows } = await pool.query(query, [
+      referral_lead_status,
+      leadId,
+      rmId,
+    ]);
+
+    if (rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Lead not found or not assigned to this RM",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Referral lead status updated successfully",
+      lead: rows[0],
+    });
+
+  } catch (error) {
+    console.error("Update Referral Lead Status Error:", error);
     return res.status(500).json({
       success: false,
       message: "Internal server error",
@@ -112,6 +190,7 @@ export const getIncomingAssignedLeads = async (req, res) => {
         rl.department,
         rl.sub_category,
         rl.status,
+        rl.referral_lead_status,
         rl.created_at,
 
         -- 🔹 DSA DETAILS
@@ -174,6 +253,7 @@ export const getOutgoingReferralLeads = async (req, res) => {
         rl.sub_category,
         rl.notes,
         rl.status,
+        rl.referral_lead_status,
         rl.created_at,
 
         -- ✅ DSA who created the lead (your DSA)

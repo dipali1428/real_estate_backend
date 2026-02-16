@@ -36,7 +36,7 @@ router.post("/refresh-token", authenticateToken, refreshToken);
 
 // ✅ Get & Create Referral Lead
 router.post("/create-referral-lead", authenticateToken, requireDsa, createReferralLead);
-router.get("/get-leads", authenticateToken, requireDsa, getReferralLeads);
+router.get("/get-referral-leads", authenticateToken, requireDsa, getReferralLeads);
 
 // ✅ Get & Create Detail Lead
 router.post("/create-detail-lead", authenticateToken, requireDsa, createDetailLead);
