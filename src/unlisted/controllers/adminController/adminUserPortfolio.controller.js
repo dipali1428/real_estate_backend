@@ -11,7 +11,7 @@ export const getUserPortfolio = async (req, res) => {
         s.min_lot_size,
         s.min_investment,
         s.depository
-      FROM unlisted_shares s
+      FROM shares s
       JOIN unlisted_companies c ON c.id = s.company_id
     `;
 

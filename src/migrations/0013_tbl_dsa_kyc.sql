@@ -17,3 +17,7 @@ CREATE TABLE
     profile_image_url TEXT,
     aadhaar_kyc_data JSONB
   );
+
+
+-- ALTER TABLE tbl_dsa_kyc
+-- ADD COLUMN aadhaar_kyc_data JSONB;

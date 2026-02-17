@@ -15,8 +15,8 @@ export const getAllOrders = async (req, res) => {
         o.created_at,
         o.updated_at
       FROM orders o
-      JOIN unlisted_users u ON u.id = o.user_id
-      JOIN unlisted_companies c ON c.id = o.company_id
+      JOIN tbl_registeredusers u ON u.id = o.user_id
+      JOIN shares c ON c.id = o.shares_id
       ORDER BY o.created_at DESC
     `);
     res.json(result.rows);

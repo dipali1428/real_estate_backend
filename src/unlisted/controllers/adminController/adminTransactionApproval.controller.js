@@ -6,8 +6,8 @@ export const getPendingTransactions = async (req, res) => {
     const { rows } = await pool.query(`
       SELECT t.id, u.name AS user_name, c.company_name, t.transaction_type, t.shares, t.price, t.total_amount, t.created_at
       FROM transactions t
-      JOIN unlisted_users u ON u.id = t.user_id
-      JOIN unlisted_company c ON c.id = t.company_id
+      JOIN tbl_registeredusers u ON u.id = t.user_id
+      JOIN shares c ON c.id = t.company_id
       WHERE t.status='PENDING'
       ORDER BY t.created_at DESC
     `);

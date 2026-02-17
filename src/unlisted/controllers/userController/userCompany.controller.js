@@ -12,7 +12,7 @@ const getAllCompanies = async (req, res) => {
         s.quantity,
         s.depository
       FROM unlisted_companies c
-      JOIN unlisted_shares s ON c.id = s.company_id
+      JOIN tbl_registeredusers s ON c.id = s.company_id
       WHERE s.quantity > 0
       ORDER BY c.name ASC
     `;

@@ -49,7 +49,7 @@ router.get("/detail-lead-documents/:documentId/signed-url", authenticateToken, g
 router.post("/support/ticket", authenticateToken, requireDsa, createSupportTicket);
 router.get("/support/my-tickets", authenticateToken, requireDsa, getMyTickets);
 
-router.get("/all-client-detail", authenticateToken, requireDsa, getClientDetails)
+router.get("/all-client-detail", authenticateToken, requireDsa, getClientDetails);
 
 // Get assigned RM for DSA
 router.get("/get-assigned-rm", authenticateToken, requireDsa, getAssignedRMForDSA);
@@ -59,4 +59,5 @@ router.post("/verify-pan", authenticateToken, requireDsaAndCustomer, verifyPanAn
 router.post("/verify-bank", authenticateToken, requireDsaAndCustomer, verifyBankPennyDrop);
 router.post("/aadhaar/generate-otp", authenticateToken, requireDsaAndCustomer, generateAadhaarOtp);
 router.post("/aadhaar/verify-otp", authenticateToken, requireDsaAndCustomer, verifyAadhaarOtp);
+
 export default router;

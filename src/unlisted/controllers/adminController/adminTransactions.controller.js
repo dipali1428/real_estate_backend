@@ -8,8 +8,8 @@ export const getAllTransactions = async (req, res) => {
     const { rows } = await pool.query(`
       SELECT 
         t.id AS txn_id,
-        u.name AS user,
-        c.name AS asset,
+        u.name AS user_name,
+        s.shares_name AS asset_name,
         t.type AS transaction_type,
         t.quantity,
         s.price,
@@ -17,9 +17,8 @@ export const getAllTransactions = async (req, res) => {
         t.status,
         t.createdat AS timestamp
       FROM unlisted_transactions t
-      LEFT JOIN unlisted_users u ON u.id = t.user_id
-      LEFT JOIN unlisted_shares s ON s.id = t.share_id
-      LEFT JOIN unlisted_companies c ON c.id = s.company_id
+      LEFT JOIN tbl_registeredusers u ON u.id = t.user_id
+      LEFT JOIN shares s ON s.id = t.share_id
       ORDER BY t.createdat DESC
     `);
 
@@ -30,6 +29,7 @@ export const getAllTransactions = async (req, res) => {
   }
 };
 
+
 /* ===========================
    GET PENDING TRANSACTIONS
 =========================== */
@@ -38,8 +38,8 @@ export const getPendingTransactions = async (req, res) => {
     const { rows } = await pool.query(`
       SELECT 
         t.id AS txn_id,
-        u.name AS user,
-        c.name AS asset,
+        u.name AS user_name,
+        s.shares_name AS asset_name,
         t.type AS transaction_type,
         t.quantity,
         s.price,
@@ -47,9 +47,8 @@ export const getPendingTransactions = async (req, res) => {
         t.status,
         t.createdat AS timestamp
       FROM unlisted_transactions t
-      LEFT JOIN unlisted_users u ON u.id = t.user_id
-      LEFT JOIN unlisted_shares s ON s.id = t.share_id
-      LEFT JOIN unlisted_companies c ON c.id = s.company_id
+      LEFT JOIN tbl_registeredusers u ON u.id = t.user_id
+      LEFT JOIN shares s ON s.id = t.share_id
       WHERE t.status = 'PENDING'
       ORDER BY t.createdat DESC
     `);
@@ -61,6 +60,7 @@ export const getPendingTransactions = async (req, res) => {
   }
 };
 
+
 /* ===========================
    ADD NEW TRANSACTION
 =========================== */
@@ -68,24 +68,82 @@ export const addTransaction = async (req, res) => {
   try {
     const { user_id, share_id, quantity, type } = req.body;
 
+    /* ===========================
+       VALIDATION
+    =========================== */
     if (!user_id || !share_id || !quantity || !type) {
       return res.status(400).json({ message: "Missing required fields" });
     }
 
-    const { rows } = await pool.query(
-      `INSERT INTO unlisted_transactions
-      (user_id, share_id, quantity, type, status, createdat)
-      VALUES ($1, $2, $3, $4, 'PENDING', NOW())
-      RETURNING *`,
-      [user_id, share_id, quantity, type]
+    if (quantity <= 0) {
+      return res.status(400).json({ message: "Quantity must be greater than 0" });
+    }
+
+    if (!["BUY", "SELL"].includes(type.toUpperCase())) {
+      return res.status(400).json({ message: "Type must be BUY or SELL" });
+    }
+
+    /* ===========================
+       FETCH SHARE DETAILS
+    =========================== */
+    const shareResult = await pool.query(
+      `SELECT id, shares_name, price, min_lot_size 
+       FROM shares 
+       WHERE id = $1`,
+      [share_id]
     );
 
-    res.status(201).json(rows[0]);
+    if (shareResult.rows.length === 0) {
+      return res.status(404).json({ message: "Share not found" });
+    }
+
+    const share = shareResult.rows[0];
+
+    /* ===========================
+       CHECK MIN LOT SIZE
+    =========================== */
+    if (quantity < share.min_lot_size) {
+      return res.status(400).json({
+        message: `Minimum lot size is ${share.min_lot_size}`,
+      });
+    }
+
+    /* ===========================
+       CALCULATE TOTAL
+    =========================== */
+    const totalAmount = quantity * share.price;
+
+    /* ===========================
+       INSERT TRANSACTION
+    =========================== */
+    const { rows } = await pool.query(
+      `INSERT INTO unlisted_transactions
+       (user_id, share_id, quantity, type, status, createdat, updatedat)
+       VALUES ($1, $2, $3, $4, 'PENDING', NOW(), NOW())
+       RETURNING *`,
+      [user_id, share_id, quantity, type.toUpperCase()]
+    );
+
+    /* ===========================
+       RESPONSE
+    =========================== */
+    res.status(201).json({
+      message: "Transaction created successfully",
+      transaction: rows[0],
+      share_details: {
+        shares_name: share.shares_name,
+        price: share.price,
+        min_lot_size: share.min_lot_size,
+        total_amount: totalAmount,
+      },
+    });
+
   } catch (err) {
     console.error("ADD TRANSACTION ERROR:", err);
     res.status(500).json({ message: "Failed to add transaction" });
   }
 };
+
 
 /* ===========================
    APPROVE TRANSACTION
@@ -105,6 +163,10 @@ export const approveTransaction = async (req, res) => {
        RETURNING *`,
       [transaction_id]
     );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ message: "Transaction not found" });
+    }
 
     res.status(200).json(rows[0]);
   } catch (err) {
@@ -131,6 +193,10 @@ export const rejectTransaction = async (req, res) => {
        RETURNING *`,
       [transaction_id]
     );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ message: "Transaction not found" });
+    }
 
     res.status(200).json(rows[0]);
   } catch (err) {
