@@ -1,5 +1,12 @@
 import pool from "../config/db.js";
-import { getFinancialYear, getCustomerSubCategoryPrefix } from "../utils/generateFinancialYear.js";
+import {
+  getFinancialYear,
+  getCustomerSubCategoryPrefix,
+} from "../utils/generateFinancialYear.js";
+
+import { searchFunds, getFundDetailsByCode } from "../services/mfService.js";
+import { fetchMarketIndices } from "../services/marketService.js";
+
 
 export const createCustomerDetailLead = async (req, res) => {
   try {
@@ -28,7 +35,7 @@ export const createCustomerDetailLead = async (req, res) => {
         DO UPDATE SET name = EXCLUDED.name
         RETURNING id
         `,
-      [client.name, client.mobile, client.email || null]
+      [client.name, client.mobile, client.email || null],
     );
     const customerId = customerRes.rows[0].id;
 
@@ -43,7 +50,7 @@ export const createCustomerDetailLead = async (req, res) => {
         ORDER BY id ASC
         LIMIT 1
         `,
-      [department, sub_category]
+      [department, sub_category],
     );
     const assignedRMId = rmRes.rows[0]?.id || null;
 
@@ -54,7 +61,7 @@ export const createCustomerDetailLead = async (req, res) => {
         WHERE role='DEPARTMENTHEAD' AND department=$1
         LIMIT 1
         `,
-      [department]
+      [department],
     );
     const departmentHeadId = dhRes.rows[0]?.id || null;
 
@@ -69,7 +76,7 @@ export const createCustomerDetailLead = async (req, res) => {
         FROM tbl_customer_detail_leads
         WHERE customer_detail_lead_id LIKE $1
         `,
-      [likePattern]
+      [likePattern],
     );
 
     const seq = String(seqRes.rows[0].seq).padStart(4, "0");
@@ -106,7 +113,7 @@ export const createCustomerDetailLead = async (req, res) => {
         client.mobile,
         client.email || null,
         form_data,
-      ]
+      ],
     );
 
     const leadDbId = leadRes.rows[0].id;
@@ -129,7 +136,7 @@ export const createCustomerDetailLead = async (req, res) => {
             )
           )
         `,
-      [department, product_type, sub_category, form_data]
+      [department, product_type, sub_category, form_data],
     );
 
     for (const r of rulesRes.rows) {
@@ -140,7 +147,7 @@ export const createCustomerDetailLead = async (req, res) => {
           VALUES ($1,$2,$3,$4)
           ON CONFLICT DO NOTHING
           `,
-        [leadDbId, r.document_key, r.document_label, r.is_mandatory]
+        [leadDbId, r.document_key, r.document_label, r.is_mandatory],
       );
     }
 
@@ -153,5 +160,54 @@ export const createCustomerDetailLead = async (req, res) => {
     return res
       .status(500)
       .json({ success: false, message: "Internal server error" });
+  }
+};
+
+// Market Indices
+export const getMarketIndices = async (req, res) => {
+  try {
+    const data = await fetchMarketIndices();
+    res.json(data);
+  } catch (error) {
+    res.status(500).json({
+      message: "Market fetch error",
+      error: error.message,
+    });
+  }
+};
+
+// Search Mutual Funds
+export const searchMutualFunds = async (req, res) => {
+  const { query } = req.query;
+
+  if (!query) {
+    return res.status(400).json({
+      message: "Query parameter is required",
+    });
+  }
+
+  try {
+    const results = await searchFunds(query);
+    res.json(results);
+  } catch (error) {
+    res.status(500).json({
+      message: "Search failed",
+      error: error.message,
+    });
+  }
+};
+
+// Fund Details
+export const getFundDetails = async (req, res) => {
+  const { schemeCode } = req.params;
+
+  try {
+    const details = await getFundDetailsByCode(schemeCode);
+    res.json(details);
+  } catch (error) {
+    res.status(500).json({
+      message: "Error fetching fund details",
+      error: error.message,
+    });
   }
 };
