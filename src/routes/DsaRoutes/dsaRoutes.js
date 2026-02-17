@@ -1,5 +1,5 @@
 import express from "express";
-import { requireDsa } from "../../middleware/roleMiddleware.js";
+import { requireDsa, requireDsaAndCustomer } from "../../middleware/roleMiddleware.js";
 import { authenticateToken } from "../../middleware/authMiddleware.js";
 import {
   getReferralLeads,
@@ -31,7 +31,7 @@ const router = express.Router();
 // ✅ Get & Edit profile
 router.get("/profile", authenticateToken, requireDsa, getProfile);
 router.put("/profile", authenticateToken, requireDsa, updateProfile);
-router.put("/profile/image", authenticateToken, requireDsa, uploadProfileImageMiddleware, updateProfileImage);
+router.put("/profile/image", authenticateToken, requireDsaAndCustomer, uploadProfileImageMiddleware, updateProfileImage);
 router.post("/refresh-token", authenticateToken, refreshToken);
 
 // ✅ Get & Create Referral Lead
@@ -55,8 +55,8 @@ router.get("/all-client-detail", authenticateToken, requireDsa, getClientDetails
 router.get("/get-assigned-rm", authenticateToken, requireDsa, getAssignedRMForDSA);
 
 // Verification routes
-router.post("/verify-pan", authenticateToken, requireDsa, verifyPanAndUpdateProfile);
-router.post("/verify-bank", authenticateToken, requireDsa, verifyBankPennyDrop);
-router.post("/aadhaar/generate-otp", authenticateToken, requireDsa, generateAadhaarOtp);
-router.post("/aadhaar/verify-otp", authenticateToken, requireDsa, verifyAadhaarOtp);
+router.post("/verify-pan", authenticateToken, requireDsaAndCustomer, verifyPanAndUpdateProfile);
+router.post("/verify-bank", authenticateToken, requireDsaAndCustomer, verifyBankPennyDrop);
+router.post("/aadhaar/generate-otp", authenticateToken, requireDsaAndCustomer, generateAadhaarOtp);
+router.post("/aadhaar/verify-otp", authenticateToken, requireDsaAndCustomer, verifyAadhaarOtp);
 export default router;
