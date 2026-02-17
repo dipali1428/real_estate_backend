@@ -9,7 +9,8 @@ import adminDashboard from "../controllers/adminController/adminDashboard.contro
 import { getAllCompanies,addCompany, updateCompany,deleteCompany,} from "../controllers/adminController/adminCompany.controller.js";
 
 // Users
-import getAllUsers from "../controllers/adminController/adminUsers.controller.js";
+import { getAllUsers,addUser, updateUser, deleteUser} from "../controllers/adminController/adminUsers.controller.js";
+
 
 // Transactions
 import { getAllTransactions,getPendingTransactions, approveTransaction,rejectTransaction,addTransaction,} from "../controllers/adminController/adminTransactions.controller.js";
@@ -28,6 +29,7 @@ import { getAllOrders,getPendingOrders,approveOrder,rejectOrder,} from "../contr
 import { uploadSharesPdfAndUpdate } from"../controllers/adminController/adminSharesPdf.controller.js";
 
 import { createEnquiry, getAllEnquiries } from '../controllers/adminController/enquiryController.js';
+
 
 const router = express.Router();
 
@@ -52,7 +54,14 @@ router.delete("/companies/delete", authenticateToken, requireUnlistedAdmin, dele
 /* ===========================
    USERS
 =========================== */
+
 router.get("/users", authenticateToken, requireUnlistedAdmin, getAllUsers);
+
+router.post("/users/add", authenticateToken, requireUnlistedAdmin, addUser);
+
+router.put("/users/update/:id", authenticateToken, requireUnlistedAdmin, updateUser);
+
+router.delete("/users/delete/:id", authenticateToken, requireUnlistedAdmin, deleteUser);
 
 /* ===========================
    TRANSACTIONS

@@ -46,7 +46,7 @@ router.get("/shares/pending-updates", adminAuth, getPendingShareUpdates);
 =========================== */
 router.post("/shares/bulk-approve", adminAuth, bulkApproveShares);
 
-router.post("/companies/bulk-delete", adminAuth, bulkDeleteCompanies);
+// router.post("/companies/bulk-delete", adminAuth, bulkDeleteCompanies);
 
 /* ===========================
    ALERTS
