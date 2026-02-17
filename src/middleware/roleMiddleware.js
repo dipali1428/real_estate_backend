@@ -21,6 +21,13 @@ export const requireDsa = (req, res, next) => {
   next();
 };
 
+export const requireDsaAndCustomer = (req, res, next) => {
+  if (req.user.role !== "DSA" && req.user.role !== "CUSTOMER") {
+    return res.status(403).json({ message: "Access denied. DSA or Customer only." });
+  }
+  next();
+};
+
 export const requireDept = (req, res, next) => {
   if (req.user.role !== "DEPARTMENTHEAD") {
     return res
