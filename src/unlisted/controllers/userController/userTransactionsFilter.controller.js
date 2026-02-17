@@ -15,7 +15,7 @@ const filterTransactions = async (req, res) => {
         t.status,
         t.createdat
       FROM unlisted_transactions t
-      JOIN unlisted_shares s ON t.share_id = s.id
+      JOIN shares s ON t.share_id = s.id
       JOIN unlisted_companies c ON s.company_id = c.id
       WHERE t.user_id = $1
     `;

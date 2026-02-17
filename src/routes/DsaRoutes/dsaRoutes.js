@@ -29,7 +29,7 @@ import {
 const router = express.Router();
 
 // ✅ Get & Edit profile
-router.get("/profile", authenticateToken, requireDsa, getProfile);
+router.get("/profile", authenticateToken, requireDsaAndCustomer,requireDsa, getProfile);
 router.put("/profile", authenticateToken, requireDsa, updateProfile);
 router.put("/profile/image", authenticateToken, requireDsaAndCustomer, uploadProfileImageMiddleware, updateProfileImage);
 router.post("/refresh-token", authenticateToken, refreshToken);

@@ -16,7 +16,7 @@ const getAllCompanies = async (req, res) => {
       WHERE s.quantity > 0
       ORDER BY c.name ASC
     `;
-
+ 
     const { rows } = await pool.query(companyQuery);
 
     res.status(200).json({
