@@ -1299,3 +1299,45 @@ export const verifyAadhaarOtp = async (req, res) => {
     });
   }
 };
+
+export const addDematAccount = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { dp_id, client_id, depository, demat_name } = req.body;
+
+    if (!dp_id || !client_id || !depository || !demat_name) {
+      return res.status(400).json({
+        message: "All fields are required"
+      });
+    }
+
+    const existing = await pool.query(
+      "SELECT id FROM tbl_demat_accounts WHERE user_id = $1",
+      [userId]
+    );
+
+    if (existing.rows.length > 0) {
+      return res.status(400).json({
+        message: "Demat already added"
+      });
+    }
+
+    await pool.query(
+      `INSERT INTO tbl_demat_accounts
+       (user_id, dp_id, client_id, depository, demat_name)
+       VALUES ($1,$2,$3,$4,$5)`,
+      [userId, dp_id, client_id, depository, demat_name]
+    );
+
+    res.status(201).json({
+      success: true,
+      message: "Demat details saved successfully"
+    });
+
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      message: "Failed to save demat details"
+    });
+  }
+};
