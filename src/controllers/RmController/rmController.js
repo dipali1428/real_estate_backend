@@ -480,6 +480,82 @@ export const getMyDetailLeads = async (req, res) => {
   }
 };
 
+// 🔹 RM UPDATE LEAD STATUS
+export const updateDetailLeadStatus = async (req, res) => {
+  try {
+    const rmId = req.user?.id;
+    // const role = req.user?.role;
+    const leadId = req.params.leadId;
+    const { lead_status } = req.body;
+
+    console.log("Update Detail Lead Status - Lead ID:", leadId);
+    // ✅ Allowed referral lead statuses
+    const allowedStatuses = [
+      "SUBMITTED",
+      "IN_PROGRESS",
+      "FOLLOW_UP",
+      "COMPLETED",
+      "REJECTED",
+    ];
+
+    // // 🔐 Role validation
+    // if (!rmId || role !== "RM") {
+    //   return res.status(403).json({
+    //     success: false,
+    //     message: "Access denied",
+    //   });
+    // }
+
+    // 📌 Lead ID validation
+    if (!leadId) {
+      return res.status(400).json({
+        success: false,
+        message: "Lead ID missing",
+      });
+    }
+
+    // 📌 Status validation
+    if (!lead_status || !allowedStatuses.includes(lead_status)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid lead status",
+      });
+    }
+
+    const result = await pool.query(
+      `
+      UPDATE tbl_detail_leads
+      SET 
+        lead_status = $1
+      WHERE id = $2
+        AND assigned_rm_id = $3
+      RETURNING id, lead_status
+      `,
+      [lead_status, leadId, rmId]
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Lead not found or not assigned to you",
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: "Lead status updated successfully",
+      data: result.rows[0],
+    });
+
+  } catch (err) {
+    console.error("Update Lead Status Error:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Server error",
+    });
+  }
+};
+
 // 🔹 GET INCOMING DETAIL LEADS (RM ONLY)
 export const getIncomingDetailLeads = async (req, res) => {
   try {

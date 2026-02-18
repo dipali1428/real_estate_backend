@@ -18,5 +18,8 @@ CREATE TABLE
     referral_code VARCHAR(20) UNIQUE,
     referred_by_rm INT REFERENCES tbl_registeredusers (id) ON DELETE SET NULL,
     pan_verified BOOLEAN DEFAULT FALSE,
-    state VARCHAR(100) DEFAULT 'Other'
+    state VARCHAR(100) DEFAULT 'Other',
+    entity_type VARCHAR(20) NOT NULL DEFAULT 'Individual'
   );
+
+ALTER TABLE tbl_registeredusers ADD CONSTRAINT chk_entity_type CHECK (entity_type IN ('Individual', 'Non-Individual'));
