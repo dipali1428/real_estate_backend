@@ -7,37 +7,41 @@ import unlistedUserRoutes from "./user.routes.js";
 import adminAnalyticsRoutes from "./adminAnalytics.routes.js";
 import publicroutes from "./publicroutes.js";
 
-
 const router = express.Router();
 
 /* ===========================
-   AUTH ROUTES (NO TOKEN HERE)
+   AUTH ROUTES
 =========================== */
-router.use("/auth", unlistedUserRoutes); // or auth.routes.js if separate
+router.use("/auth", unlistedUserRoutes);
 
 /* ===========================
    USER ROUTES
 =========================== */
 router.use("/user", authenticateToken, unlistedUserRoutes);
 
-
-
 /* ===========================
    ADMIN ROUTES
 =========================== */
-router.use("/admin",authenticateToken, requireUnlistedAdmin,unlistedAdminRoutes);
+router.use(
+  "/admin",
+  authenticateToken,
+  requireUnlistedAdmin,
+  unlistedAdminRoutes
+);
 
 /* ===========================
    ADMIN ANALYTICS
 =========================== */
-router.use( "/admin/analytics",authenticateToken,  requireUnlistedAdmin,adminAnalyticsRoutes);
+router.use(
+  "/admin/analytics",
+  authenticateToken,
+  requireUnlistedAdmin,
+  adminAnalyticsRoutes
+);
 
-router.use("/shares", publicroutes);
-
-router.post('/enquiries', publicroutes);
-
-router.get("/graph", publicroutes);
+/* ===========================
+   PUBLIC ROUTES
+=========================== */
+router.use("/public", publicroutes);   // ✅ THIS IS CORRECT
 
 export default router;
-
-

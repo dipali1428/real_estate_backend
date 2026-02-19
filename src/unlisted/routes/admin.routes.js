@@ -24,7 +24,7 @@ import { getUserPortfolio } from "../controllers/adminController/adminUserPortfo
 import { getAllKycRequests,getUserKycByUserId,approveKyc,rejectKyc,} from "../controllers/adminController/adminKyc.controller.js";
 
 // Orders
-import { getAllOrders,getPendingOrders,approveOrder,rejectOrder,} from "../controllers/adminController/adminOrders.controller.js";
+// import { getAllOrders,getPendingOrders,approveOrder,rejectOrder,} from "../controllers/adminController/adminOrders.controller.js";
 
 import { uploadSharesPdfAndUpdate } from"../controllers/adminController/adminSharesPdf.controller.js";
 
@@ -85,8 +85,6 @@ router.post("/shares/uploadSharesWithHistory", authenticateToken, requireUnliste
 
 router.get("/shares/:share_id/graph", getSharePriceGraph);
 
-
-
 router.post( "/shares/upload-pdf",authenticateToken,requireUnlistedAdmin,uploadSharesPdfAndUpdate);
 /* ===========================
    USER PORTFOLIO
@@ -104,10 +102,10 @@ router.put("/kyc/:userId/reject", authenticateToken, requireUnlistedAdmin, rejec
 /* ===========================
    ORDERS
 =========================== */
-router.get("/orders", authenticateToken, requireUnlistedAdmin, getAllOrders);
-router.get("/orders/pending", authenticateToken, requireUnlistedAdmin, getPendingOrders);
-router.put("/orders/:orderId/approve", authenticateToken, requireUnlistedAdmin, approveOrder);
-router.put("/orders/:orderId/reject", authenticateToken, requireUnlistedAdmin, rejectOrder);
+// router.get("/orders", authenticateToken, requireUnlistedAdmin, getAllOrders);
+// router.get("/orders/pending", authenticateToken, requireUnlistedAdmin, getPendingOrders);
+// router.put("/orders/:orderId/approve", authenticateToken, requireUnlistedAdmin, approveOrder);
+// router.put("/orders/:orderId/reject", authenticateToken, requireUnlistedAdmin, rejectOrder);
 
 // POST /api/shares/enquire
 // Admin can create an enquiry manually via admin panel
@@ -118,7 +116,6 @@ router.get("/enquiries", requireUnlistedAdmin, getAllEnquiries);
    LOGOUT
 =========================== */
 router.post("/logout", authenticateToken, requireUnlistedAdmin, (req, res) => {
-   
   res.json({
     success: true,
     message: "Logout successful. Please delete the token on client side.",

@@ -14,13 +14,13 @@ import getAllCompanies
 import filterTransactions
   from '../controllers/userController/userTransactionsFilter.controller.js';
 
-import kycUpload from '../middleware/kycUpload.middleware.js';
+// import kycUpload from '../middleware/kycUpload.middleware.js';
 
 // KYC Controller
-import {
-  getUserKyc,
-  submitUserKyc,
-} from '../controllers/userController/userKyc.controller.js';
+// import {
+//   getUserKyc,
+//   submitUserKyc,
+// } from '../controllers/userController/userKyc.controller.js';
 
 // Orders Controller
 import {
@@ -70,26 +70,26 @@ router.get('/profile', authenticateToken, getUserProfile);
 // ==========================
 // KYC
 // ==========================
-router.get('/kyc', authenticateToken, getUserKyc);
+// router.get('/kyc', authenticateToken, getUserKyc);
 
-router.post(
-  '/kyc',
-  authenticateToken,
-  kycUpload.fields([
-    { name: 'pan', maxCount: 1 },
-    { name: 'id_proof', maxCount: 1 },
-    { name: 'address', maxCount: 1 },
-    { name: 'bank', maxCount: 1 },
-  ]),
-  submitUserKyc
-);
+// router.post(
+//   '/kyc',
+//   authenticateToken,
+//   kycUpload.fields([
+//     { name: 'pan', maxCount: 1 },
+//     { name: 'id_proof', maxCount: 1 },
+//     { name: 'address', maxCount: 1 },
+//     { name: 'bank', maxCount: 1 },
+//   ]),
+//   submitUserKyc
+// );
 
 // ==========================
 // ORDERS (BUY / SELL)
 // ==========================
-router.post('/orders/buy', authenticateToken, placeBuyOrder);
-router.post('/orders/sell', authenticateToken, placeSellOrder);
-router.get('/orders', authenticateToken, getUserOrders);
+// router.post('/orders/buy', authenticateToken, placeBuyOrder);
+// router.post('/orders/sell', authenticateToken, placeSellOrder);
+// router.get('/orders', authenticateToken, getUserOrders);
 
 // ==========================
 // LOGOUT

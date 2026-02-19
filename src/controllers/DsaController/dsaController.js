@@ -1312,7 +1312,7 @@ export const addDematAccount = async (req, res) => {
     }
 
     const existing = await pool.query(
-      "SELECT id FROM tbl_demat_accounts WHERE user_id = $1",
+      "SELECT id FROM cus_demat_accounts WHERE user_id = $1",
       [userId]
     );
 
@@ -1323,7 +1323,7 @@ export const addDematAccount = async (req, res) => {
     }
 
     await pool.query(
-      `INSERT INTO tbl_demat_accounts
+      `INSERT INTO cus_demat_accounts
        (user_id, dp_id, client_id, depository, demat_name)
        VALUES ($1,$2,$3,$4,$5)`,
       [userId, dp_id, client_id, depository, demat_name]

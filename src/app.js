@@ -11,6 +11,10 @@ import rmRoutes from "./routes/RmRoutes/rmRoutes.js";
 import deptRoutes from "./routes/DeptRoutes/deptRoutes.js";
 import accountRoute from "./routes/AccountRoutes/accountRoute.js";
 import unlistedRoutes from "./unlisted/routes/index.js";
+import { startNewsCron } from "./cron/newsCron.js";
+
+startNewsCron();
+
 const app = express();
 
 app.use(
