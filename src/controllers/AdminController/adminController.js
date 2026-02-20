@@ -1017,7 +1017,7 @@ export const getAllDetailLeads = async (req, res) => {
     const query = `
       SELECT *
       FROM tbl_detail_leads
-      ORDER BY id ASC;
+      ORDER BY id DESC;
     `;
 
     const { rows } = await pool.query(query);
@@ -1081,7 +1081,7 @@ export const getAllReferralLeads = async (req, res) => {
         rl.department,
         rl.sub_category,
         rl.notes,
-        rl.status,
+        rl.referral_lead_status,
         rl.created_at
 
       FROM tbl_referral_leads rl
@@ -1098,7 +1098,7 @@ export const getAllReferralLeads = async (req, res) => {
       LEFT JOIN tbl_registeredusers arm 
         ON rl.assigned_rm_id = arm.id
 
-      ORDER BY rl.id ASC;
+      ORDER BY rl.id DESC;
     `;
 
     const { rows } = await pool.query(query);
@@ -1111,6 +1111,40 @@ export const getAllReferralLeads = async (req, res) => {
 
   } catch (error) {
     console.error("Export Referral Leads Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+// 🔹 EXPORT ALL CARRER APPLICATIONS LEADS (ADMIN AND HR ONLY)
+export const getAllCarrerApplication = async (req, res) => {
+  try {
+    const role = req.user?.role;
+
+    if (role !== "ADMIN" && role !== "HR") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied.",
+      });
+    }
+
+    const query = `
+      SELECT *
+      FROM tbl_career_applications
+      ORDER BY id DESC;
+    `;
+
+    const { rows } = await pool.query(query);
+
+    return res.json({
+      success: true,
+      count: rows.length,
+      career_applications: rows,
+    });
+  } catch (error) {
+    console.error("Career Applications Error:", error);
     return res.status(500).json({
       success: false,
       message: "Internal server error",

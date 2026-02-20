@@ -15,14 +15,6 @@ CREATE TABLE
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     profile_image_key TEXT,
     profile_image_url TEXT,
-    aadhaar_kyc_data JSONB
+    aadhaar_kyc_data JSONB,
+    gst_kyc_data JSONB
   );
-
-
-ALTER TABLE tbl_dsa_kyc
-ADD COLUMN aadhaar_kyc_data JSONB;
-
-ALTER TABLE tbl_dsa_kyc
-ADD COLUMN profile_image_key TEXT,
-ADD COLUMN profile_image_url TEXT;
-

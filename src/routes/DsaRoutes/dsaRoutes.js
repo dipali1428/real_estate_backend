@@ -19,7 +19,11 @@ import {
   updateProfileImage,
   generateAadhaarOtp,
   verifyAadhaarOtp,
+<<<<<<< HEAD
  addDematAccount
+=======
+  verifyGST,
+>>>>>>> 27f27325495b84e67f8489cff5bf45a1cc895d5c
 } from "../../controllers/DsaController/dsaController.js";
 import { uploadAndCompress, uploadProfileImageMiddleware } from "../../middleware/uploadAndCompress.js";
 import {
@@ -60,6 +64,10 @@ router.post("/verify-pan", authenticateToken, requireDsaAndCustomer, verifyPanAn
 router.post("/verify-bank", authenticateToken, requireDsaAndCustomer, verifyBankPennyDrop);
 router.post("/aadhaar/generate-otp", authenticateToken, requireDsaAndCustomer, generateAadhaarOtp);
 router.post("/aadhaar/verify-otp", authenticateToken, requireDsaAndCustomer, verifyAadhaarOtp);
+<<<<<<< HEAD
 router.post("/demat/add",authenticateToken, requireDsaAndCustomer, addDematAccount);
 
+=======
+router.post("/verify-gst", authenticateToken, requireDsaAndCustomer, verifyGST);
+>>>>>>> 27f27325495b84e67f8489cff5bf45a1cc895d5c
 export default router;
