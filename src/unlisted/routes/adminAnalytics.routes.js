@@ -8,7 +8,6 @@ import {
    getRecentTransactions,
    getPendingShareUpdates,
    bulkApproveShares,
-   bulkDeleteCompanies,
    getPendingTransactionAlerts,
    getHighInvestmentShares,
    getShareUpdateLogs,

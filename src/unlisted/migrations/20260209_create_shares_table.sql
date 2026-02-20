@@ -8,3 +8,7 @@ CREATE TABLE shares (
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW()
 );
+ALTER TABLE shares
+ALTER COLUMN shares_name TYPE CITEXT;
+ALTER TABLE shares
+ADD CONSTRAINT unique_share_name UNIQUE (shares_name);
