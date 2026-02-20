@@ -25,20 +25,26 @@ export const sendRegisterOtp = async (req, res) => {
     // Ensure mobile not already registered
     const mobileCheck = await pool.query(
       `SELECT id FROM tbl_registeredusers WHERE mobile = $1 LIMIT 1`,
-      [mobile]
+      [mobile],
     );
     if (mobileCheck.rows.length > 0) {
-      return res.status(400).json({ message: "This mobile number is already in use. Try registering with a different number." });
+      return res.status(400).json({
+        message:
+          "This mobile number is already in use. Try registering with a different number.",
+      });
     }
 
     // Ensure email not already registered (if provided)
     if (email) {
       const emailCheck = await pool.query(
         `SELECT id FROM tbl_registeredusers WHERE email = $1 LIMIT 1`,
-        [email.trim().toLowerCase()]
+        [email.trim().toLowerCase()],
       );
       if (emailCheck.rows.length > 0) {
-        return res.status(400).json({ message: "This email is already associated with an existing account. Try using another email." });
+        return res.status(400).json({
+          message:
+            "This email is already associated with an existing account. Try using another email.",
+        });
       }
     }
 
@@ -54,7 +60,7 @@ export const sendRegisterOtp = async (req, res) => {
           apikey: process.env.UDO_API_KEY,
           "Content-Type": "application/json",
         },
-      }
+      },
     );
 
     const { verifyId } = response.data;
@@ -82,7 +88,11 @@ export const verifyRegisterOtp = async (req, res) => {
       return res.status(400).json({ message: "Mobile and OTP are required" });
 
     const record = otpStore.get(mobile);
-    if (!record || record.purpose !== "register" || Date.now() > record.expiresAt) {
+    if (
+      !record ||
+      record.purpose !== "register" ||
+      Date.now() > record.expiresAt
+    ) {
       otpStore.delete(mobile);
       return res.status(400).json({ message: "OTP expired or invalid" });
     }
@@ -100,7 +110,7 @@ export const verifyRegisterOtp = async (req, res) => {
             apikey: process.env.UDO_API_KEY,
             "Content-Type": "application/json",
           },
-        }
+        },
       );
     } catch (err) {
       if (err.response?.status === 401) {
@@ -124,7 +134,7 @@ export const verifyRegisterOtp = async (req, res) => {
         email: email ? email.trim().toLowerCase() : undefined,
       },
       process.env.JWT_SECRET,
-      { expiresIn: "10m" }
+      { expiresIn: "10m" },
     );
 
     return res.status(200).json({
@@ -149,12 +159,27 @@ export const registerPartner = async (req, res) => {
       password,
       confirm_password,
       rm_referral,
-      registerToken, // ✅ must come from verify OTP API
+      registerToken,
+      entity_type,
     } = req.body;
 
     // Basic validation
-    if (!name || !email || !mobile || !state || !city || !password || !confirm_password)
+    if (
+      !name ||
+      !email ||
+      !mobile ||
+      !state ||
+      !city ||
+      !password ||
+      !confirm_password
+    )
       return res.status(400).json({ message: "All fields are required." });
+
+    if (!entity_type || !["Individual", "Non-Individual"].includes(entity_type)) {
+      return res.status(400).json({
+        message: "Please select valid entity type.",
+      });
+    }
 
     if (password !== confirm_password)
       return res.status(400).json({ message: "Passwords do not match." });
@@ -183,26 +208,31 @@ export const registerPartner = async (req, res) => {
     const normalizedEmail = email.trim().toLowerCase();
 
     if (decoded.mobile !== mobile)
-      return res.status(401).json({ message: "Mobile mismatch. Verify OTP again." });
+      return res
+        .status(401)
+        .json({ message: "Mobile mismatch. Verify OTP again." });
 
     if (decoded.email && decoded.email !== normalizedEmail)
-      return res.status(401).json({ message: "Email mismatch. Verify OTP again." });
+      return res
+        .status(401)
+        .json({ message: "Email mismatch. Verify OTP again." });
 
     // Check Email / Mobile not already registered
     const emailCheck = await pool.query(
       `SELECT id FROM tbl_registeredusers WHERE email = $1 LIMIT 1`,
-      [normalizedEmail]
+      [normalizedEmail],
     );
     if (emailCheck.rows.length > 0)
       return res.status(400).json({ message: "Email already registered." });
 
     const mobileCheck = await pool.query(
       `SELECT id FROM tbl_registeredusers WHERE mobile = $1 LIMIT 1`,
-      [mobile]
+      [mobile],
     );
     if (mobileCheck.rows.length > 0)
-      return res.status(400).json({ message: "Mobile number already registered." });
-
+      return res
+        .status(400)
+        .json({ message: "Mobile number already registered." });
 
     // 3️⃣ Resolve RM from referral code (OPTIONAL)
     let referredByRM = null;
@@ -215,7 +245,7 @@ export const registerPartner = async (req, res) => {
         AND role IN ('RM')
         LIMIT 1
         `,
-        [rm_referral.trim()]
+        [rm_referral.trim()],
       );
 
       if (rmResult.rows.length === 0) {
@@ -232,9 +262,9 @@ export const registerPartner = async (req, res) => {
 
     // ✅ No adv_id in query — PostgreSQL trigger handles it
     const insertQuery = `
-      INSERT INTO tbl_registeredusers (name, email, mobile, state, city, password, referred_by_rm)
-      VALUES ($1, $2, $3, $4, $5, $6, $7)
-      RETURNING id, adv_id, name, email, mobile;
+      INSERT INTO tbl_registeredusers (name, email, mobile, state, city, password, referred_by_rm, entity_type)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      RETURNING id, adv_id, name, email, mobile, entity_type;
     `;
 
     const { rows } = await pool.query(insertQuery, [
@@ -245,6 +275,7 @@ export const registerPartner = async (req, res) => {
       city,
       hashedPassword,
       referredByRM,
+      entity_type
     ]);
 
     const user = rows[0];
@@ -334,31 +365,40 @@ export const customerRegisterPartner = async (req, res) => {
     } = req.body;
 
     // Basic validation
-    if (!name || !email || !mobile || !state || !city || !password || !confirm_password || !role)
+    if (
+      !name ||
+      !email ||
+      !mobile ||
+      !state ||
+      !city ||
+      !password ||
+      !confirm_password ||
+      !role
+    )
       return res.status(400).json({ message: "All fields are required." });
 
     if (password !== confirm_password)
       return res.status(400).json({ message: "Passwords do not match." });
 
-
     // Must match mobile/email used during OTP verify (email optional, but if present must match)
     const normalizedEmail = email.trim().toLowerCase();
-
 
     // Check Email / Mobile not already registered
     const emailCheck = await pool.query(
       `SELECT id FROM tbl_registeredusers WHERE email = $1 LIMIT 1`,
-      [normalizedEmail]
+      [normalizedEmail],
     );
     if (emailCheck.rows.length > 0)
       return res.status(400).json({ message: "Email already registered." });
 
     const mobileCheck = await pool.query(
       `SELECT id FROM tbl_registeredusers WHERE mobile = $1 LIMIT 1`,
-      [mobile]
+      [mobile],
     );
     if (mobileCheck.rows.length > 0)
-      return res.status(400).json({ message: "Mobile number already registered." });
+      return res
+        .status(400)
+        .json({ message: "Mobile number already registered." });
 
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -548,7 +588,7 @@ export const sendLoginOtp = async (req, res) => {
         apikey: process.env.UDO_API_KEY,
         "Content-Type": "application/json",
       },
-    }
+    },
   );
 
   const { verifyId } = response.data;
@@ -588,7 +628,7 @@ export const verifyLoginOtp = async (req, res) => {
             apikey: process.env.UDO_API_KEY,
             "Content-Type": "application/json",
           },
-        }
+        },
       );
     } catch (err) {
       if (err.response?.status === 401) {
@@ -607,7 +647,7 @@ export const verifyLoginOtp = async (req, res) => {
     // 3️⃣ FETCH USER (SAME AS loginPartner)
     const { rows } = await pool.query(
       `SELECT * FROM tbl_registeredusers WHERE mobile = $1`,
-      [identifier]
+      [identifier],
     );
 
     if (rows.length === 0) {

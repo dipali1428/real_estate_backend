@@ -15,6 +15,7 @@ import {
   acceptDetailLead,
   rejectDetailLead,
   updateReferralLeadStatus,
+  updateDetailLeadStatus,
 } from "../../controllers/RmController/rmController.js";
 
 const router = express.Router();
@@ -27,6 +28,7 @@ router.get("/get-rm-profile", authenticateToken, getRMProfile);
 router.put("/update-profile", authenticateToken, updateRMProfile);
 
 router.get("/get-my-detail-lead",authenticateToken,getMyDetailLeads);
+router.put("/:leadId/detail-lead-status",authenticateToken,updateDetailLeadStatus);
 router.get("/get-incoming-detail-lead",authenticateToken,getIncomingDetailLeads);
 router.get("/get-outgoing-detail-lead",authenticateToken,getOutgoingDetailLead);
 
