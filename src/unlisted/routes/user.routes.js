@@ -1,6 +1,6 @@
 import express from 'express';
 import { authenticateToken } from '../../middleware/authMiddleware.js';
-import { requireUnlistedUser } from '../../middleware/roleMiddleware.js';
+
 
 // Controllers
 import userDashboard
@@ -9,8 +9,7 @@ import userPortfolio
   from '../controllers/userController/userPortfolio.controller.js';
 import userTransactions
   from '../controllers/userController/userTransaction.controller.js';
-import getAllCompanies
-  from '../controllers/userController/userCompany.controller.js';
+
 import filterTransactions
   from '../controllers/userController/userTransactionsFilter.controller.js';
 
@@ -38,6 +37,8 @@ import {
   deleteAccount,
 } from '../controllers/userController/userProfile.controller.js';
 
+
+import {addDematAccount} from "../controllers/userController/demat.js"
 const router = express.Router();
 
 // ==========================
@@ -106,5 +107,8 @@ router.put('/updateprofile', authenticateToken, updateUserProfile);
 router.put('/change-password', authenticateToken,  changePassword );
 
 router.delete('/delete-account', authenticateToken, deleteAccount);
+
+router.post("/demat/add",authenticateToken, authenticateToken, addDematAccount);
+
 
 export default router;

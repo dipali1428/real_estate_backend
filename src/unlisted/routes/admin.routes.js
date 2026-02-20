@@ -21,7 +21,7 @@ import { getAllShares, addShare, updateShare, deleteShare, uploadSharesWithHisto
 import { getUserPortfolio } from "../controllers/adminController/adminUserPortfolio.controller.js";
 
 // KYC
-import { getAllKycRequests,getUserKycByUserId,approveKyc,rejectKyc,} from "../controllers/adminController/adminKyc.controller.js";
+// import { getAllKycRequests,getUserKycByUserId,approveKyc,rejectKyc,} from "../controllers/adminController/adminKyc.controller.js";
 
 // Orders
 // import { getAllOrders,getPendingOrders,approveOrder,rejectOrder,} from "../controllers/adminController/adminOrders.controller.js";
@@ -94,10 +94,10 @@ router.get("/user/portfolio", authenticateToken, requireUnlistedAdmin, getUserPo
 /* ===========================
    KYC
 =========================== */
-router.get("/kyc", authenticateToken, requireUnlistedAdmin, getAllKycRequests);
-router.get("/kyc/:userId", authenticateToken, requireUnlistedAdmin, getUserKycByUserId);
-router.put("/kyc/:userId/approve", authenticateToken, requireUnlistedAdmin, approveKyc);
-router.put("/kyc/:userId/reject", authenticateToken, requireUnlistedAdmin, rejectKyc);
+// router.get("/kyc", authenticateToken, requireUnlistedAdmin, getAllKycRequests);
+// router.get("/kyc/:userId", authenticateToken, requireUnlistedAdmin, getUserKycByUserId);
+// router.put("/kyc/:userId/approve", authenticateToken, requireUnlistedAdmin, approveKyc);
+// router.put("/kyc/:userId/reject", authenticateToken, requireUnlistedAdmin, rejectKyc);
 
 /* ===========================
    ORDERS

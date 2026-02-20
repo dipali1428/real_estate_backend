@@ -18,6 +18,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+
 DROP TRIGGER IF EXISTS ref_id_trigger ON tbl_referral_leads;
 
 CREATE TRIGGER ref_id_trigger
