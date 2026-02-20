@@ -9,33 +9,24 @@ const cleanShareName = (name) =>
 
 export const fetchAndStoreNews = async () => {
   try {
-    console.log("📰 Fetching latest news via Google News RSS...");
-
     const sharesResult = await pool.query(
       "SELECT id, shares_name FROM shares"
     );
     const shares = sharesResult.rows;
 
-    if (!shares.length) {
-      console.log("⚠ No shares found.");
-      return;
-    }
+    if (!shares.length) return;
 
     for (let share of shares) {
       const companyName = cleanShareName(share.shares_name);
 
-      const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(
-        companyName
-      )}&hl=en-IN&gl=IN&ceid=IN:en`;
+      const rssUrl = `${process.env.GOOGLE_NEWS_RSS}${encodeURIComponent(
+  companyName
+)}${process.env.GOOGLE_NEWS_PARAMS}`;
 
-      console.log(`🔎 Fetching news for: ${companyName}`);
 
       const feed = await parser.parseURL(rssUrl);
 
-      if (!feed.items || feed.items.length === 0) {
-        console.log(`⚠ No news found for ${companyName}`);
-        continue;
-      }
+      if (!feed.items || feed.items.length === 0) continue;
 
       for (let item of feed.items.slice(0, 5)) {
         await pool.query(
@@ -53,15 +44,11 @@ export const fetchAndStoreNews = async () => {
             item.pubDate ? new Date(item.pubDate) : new Date(),
           ]
         );
-
-        console.log("✅ Saved:", item.title);
       }
     }
 
-    console.log("🎉 News fetching completed!");
-
   } catch (error) {
-    console.error("❌ Error:", error.message);
+    console.error("News Cron Error:", error.message);
   }
 };
 
@@ -69,7 +56,6 @@ export const startNewsCron = () => {
   fetchAndStoreNews();
 
   cron.schedule("0 8 * * *", () => {
-    console.log("🕗 Running scheduled news fetch...");
     fetchAndStoreNews();
   });
 };

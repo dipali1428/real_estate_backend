@@ -1,6 +1,6 @@
 import express from "express";
-import { authenticateToken } from "../../middleware/authMiddleware.js";
-import { requireUnlistedAdmin } from "../../middleware/roleMiddleware.js";
+import { authenticateToken } from "../../../middleware/authMiddleware.js";
+import { requireUnlistedAdmin } from "../../../middleware/roleMiddleware.js";
 
 // Analytics Controller
 import {
@@ -18,7 +18,7 @@ import {
    filterTransactions,
    getSharePriceTrends,
    getBuySellTrends,
-} from "../controllers/adminController/adminAnalytics.controller.js";
+} from "../../controllers/adminController/adminAnalytics.controller.js";
 
 const router = express.Router();
 

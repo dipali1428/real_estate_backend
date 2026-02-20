@@ -18,29 +18,21 @@ const generateSlug = (name) =>
 
 export const fetchAndStoreNews = async () => {
   try {
-    console.log("📰 Fetching latest news for all shares...");
-
     const sharesResult = await pool.query(
       "SELECT id, shares_name FROM shares"
     );
-    const shares = sharesResult.rows;
 
-    if (!shares.length) {
-      console.log("⚠ No shares found.");
-      return;
-    }
+    const shares = sharesResult.rows;
+    if (!shares.length) return;
 
     for (let share of shares) {
       const slug = generateSlug(share.shares_name);
-      const url = `https://unlistedzone.com/shares/${slug}/`;
-
-      console.log("🔎 Scraping:", url);
+      const url = `${process.env.UNLISTEDZONE_BASE_URL}${slug}/`;
 
       try {
         const { data } = await axios.get(url, {
-          headers: {
-            "User-Agent": "Mozilla/5.0",
-          },
+          headers: { "User-Agent": "Mozilla/5.0" },
+          timeout: 10000
         });
 
         const $ = cheerio.load(data);
@@ -57,16 +49,12 @@ export const fetchAndStoreNews = async () => {
           }
         });
 
-        console.log(
-          `📄 ${articles.length} articles found for ${share.shares_name}`
-        );
-
         for (let article of articles) {
           await pool.query(
             `INSERT INTO corporate_actions
-            (share_id, title, description, type, source, source_url, action_date)
-            VALUES ($1,$2,$3,$4,$5,$6,$7)
-            ON CONFLICT (title) DO NOTHING`,
+             (share_id, title, description, type, source, source_url, action_date)
+             VALUES ($1,$2,$3,$4,$5,$6,$7)
+             ON CONFLICT (title) DO NOTHING`,
             [
               share.id,
               article.title,
@@ -77,18 +65,23 @@ export const fetchAndStoreNews = async () => {
               article.date ? new Date(article.date) : new Date(),
             ]
           );
-
-          console.log("✅ Saved:", article.title);
         }
 
       } catch (err) {
-        console.log(`❌ Failed for ${share.shares_name}`);
+        // Optional: keep silent OR log minimal error
+        console.error(`News fetch failed for ${share.shares_name}`);
       }
     }
 
-    console.log("🎉 News fetch completed!");
-
   } catch (error) {
-    console.error("❌ Error:", error.message);
+    console.error("News Cron Error:", error.message);
   }
+};
+
+export const startNewsCron = () => {
+  fetchAndStoreNews();
+
+  cron.schedule("0 9 * * *", () => {
+    fetchAndStoreNews();
+  });
 };

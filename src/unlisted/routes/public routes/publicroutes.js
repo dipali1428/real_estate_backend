@@ -1,12 +1,12 @@
 import express from "express";
-import { getAllShares, getSharePriceGraph, getOverallMarketGraph, getTopMoversPublic } from "../controllers/adminController/adminShares.controller.js";
-import { createEnquiry } from '../controllers/adminController/enquiryController.js';
-import {getAllCompanies} from "../controllers/adminController/adminCompany.controller.js";
+import { getAllShares, getSharePriceGraph, getOverallMarketGraph, getTopMoversPublic } from "../../controllers/adminController/adminShares.controller.js";
+import { createEnquiry } from '../../controllers/adminController/enquiryController.js';
+import {getAllCompanies} from "../../controllers/adminController/adminCompany.controller.js";
 import {
   getCorporateActions,
   getCorporateActionsByShare,
   getCorporateActionsByType
-} from "../controllers/publicController/publicController.js";
+} from "../../controllers/publicController/publicController.js";
 
 const router = express.Router();
 

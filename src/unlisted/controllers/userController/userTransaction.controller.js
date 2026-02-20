@@ -1,6 +1,6 @@
 import pool from "../../../config/db.js";
 
-const userTransactions = async (req, res) => {
+export const userTransactions = async (req, res) => {
   try {
     const userId = req.user.id;
 
