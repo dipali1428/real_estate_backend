@@ -19,6 +19,7 @@ import {
   updateProfileImage,
   generateAadhaarOtp,
   verifyAadhaarOtp,
+  verifyGST,
 } from "../../controllers/DsaController/dsaController.js";
 import { uploadAndCompress, uploadProfileImageMiddleware } from "../../middleware/uploadAndCompress.js";
 import {
@@ -59,4 +60,5 @@ router.post("/verify-pan", authenticateToken, requireDsaAndCustomer, verifyPanAn
 router.post("/verify-bank", authenticateToken, requireDsaAndCustomer, verifyBankPennyDrop);
 router.post("/aadhaar/generate-otp", authenticateToken, requireDsaAndCustomer, generateAadhaarOtp);
 router.post("/aadhaar/verify-otp", authenticateToken, requireDsaAndCustomer, verifyAadhaarOtp);
+router.post("/verify-gst", authenticateToken, requireDsaAndCustomer, verifyGST);
 export default router;

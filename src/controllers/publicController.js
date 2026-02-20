@@ -211,3 +211,69 @@ export const getFundDetails = async (req, res) => {
     });
   }
 };
+
+// Career Application
+export const submitCareerApplication = async (req, res) => {
+  try {
+    const {
+      full_name,
+      email,
+      phone,
+      current_city,
+      total_experience,
+      notice_period,
+      current_ctc,
+      expected_ctc,
+      linkedin_url,
+      applying_for
+    } = req.body;
+
+    // Basic validation
+    if (
+      !full_name || !email || !phone || !current_city ||
+      !total_experience || !notice_period ||
+      !current_ctc || !expected_ctc || !applying_for
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "All required fields must be filled."
+      });
+    }
+
+    const insertQuery = `
+      INSERT INTO tbl_career_applications 
+      (full_name, email, phone, current_city, total_experience, notice_period,
+       current_ctc, expected_ctc, linkedin_url, applying_for)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+      RETURNING *;
+    `;
+
+    const values = [
+      full_name,
+      email,
+      phone,
+      current_city,
+      total_experience,
+      notice_period,
+      current_ctc,
+      expected_ctc,
+      linkedin_url || null,
+      applying_for
+    ];
+
+    const result = await pool.query(insertQuery, values);
+
+    return res.status(201).json({
+      success: true,
+      message: "Application submitted successfully",
+      data: result.rows[0]
+    });
+
+  } catch (error) {
+    console.error("Career Application Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal Server Error"
+    });
+  }
+};

@@ -15,5 +15,6 @@ CREATE TABLE
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     profile_image_key TEXT,
     profile_image_url TEXT,
-    aadhaar_kyc_data JSONB
+    aadhaar_kyc_data JSONB,
+    gst_kyc_data JSONB
   );

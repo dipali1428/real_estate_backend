@@ -175,7 +175,10 @@ export const registerPartner = async (req, res) => {
     )
       return res.status(400).json({ message: "All fields are required." });
 
-    if (!entity_type || !["Individual", "Non-Individual"].includes(entity_type)) {
+    if (
+      !entity_type ||
+      !["Individual", "Non-Individual"].includes(entity_type)
+    ) {
       return res.status(400).json({
         message: "Please select valid entity type.",
       });
@@ -275,7 +278,7 @@ export const registerPartner = async (req, res) => {
       city,
       hashedPassword,
       referredByRM,
-      entity_type
+      entity_type,
     ]);
 
     const user = rows[0];
@@ -500,11 +503,22 @@ export const loginPartner = async (req, res) => {
         .status(400)
         .json({ message: "Email/Phone and password required." });
 
-    const query = `SELECT * FROM tbl_registeredusers WHERE email = $1 OR mobile = $1`;
+    // const query = `SELECT * FROM tbl_registeredusers WHERE email = $1 OR mobile = $1 OR adv_id = $1 LIMIT 1;`;
+    let query = "";
+    if (identifier.startsWith("ADV_") || identifier.startsWith("NA")) {
+      query = "SELECT * FROM tbl_registeredusers WHERE adv_id = $1 LIMIT 1";
+    } else if (/^\d{10}$/.test(identifier)) {
+      query = "SELECT * FROM tbl_registeredusers WHERE mobile = $1 LIMIT 1";
+    } else {
+      query = "SELECT * FROM tbl_registeredusers WHERE email = $1 LIMIT 1";
+    }
+
     const { rows } = await pool.query(query, [identifier]);
 
     if (rows.length === 0)
-      return res.status(400).json({ message: "Invalid Email or Mobile." });
+      return res
+        .status(400)
+        .json({ message: "Invalid Email or Mobile or ADV ID" });
 
     const user = rows[0];
     const isMatch = await bcrypt.compare(password, user.password);

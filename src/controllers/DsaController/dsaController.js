@@ -2,11 +2,14 @@ import axios from "axios";
 import pool from "../../config/db.js";
 import { s3 } from "../../config/s3.js";
 import bcrypt from "bcrypt";
-
+import jwt from "jsonwebtoken";
 import { getFinancialYear } from "../../utils/generateFinancialYear.js";
 import { getSubCategoryPrefix } from "../../utils/generateFinancialYear.js";
 
-import { compressAndUploadToS3, uploadProfileImageToS3 } from "../../middleware/uploadAndCompress.js";
+import {
+  compressAndUploadToS3,
+  uploadProfileImageToS3,
+} from "../../middleware/uploadAndCompress.js";
 import { getSandboxToken } from "../../services/sandboxAuth.js";
 
 // 🔹 GET PROFILE
@@ -857,13 +860,16 @@ export const getAssignedRMForDSA = async (req, res) => {
   }
 };
 
-// 🔹 REFRESH TOKEN (Mobile)
+// 🔹 REFRESH TOKEN (Mobile - GET)
 export const refreshToken = async (req, res) => {
   try {
     const authHeader = req.headers.authorization;
+    console.log(authHeader);
 
-    if (!authHeader || !authHeader.startsWith("Bearer "))
+    // Must be: "Bearer <token>"
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
       return res.status(401).json({ message: "Token missing." });
+    }
 
     const token = authHeader.split(" ")[1];
 
@@ -887,7 +893,7 @@ export const refreshToken = async (req, res) => {
       token: newToken,
     });
   } catch (err) {
-    console.error("Refresh Token Error:", err);
+    console.error("Refresh Token Error:", err.message);
 
     return res.status(401).json({
       message: "Invalid or expired token.",
@@ -980,6 +986,7 @@ export const verifyPanAndUpdateProfile = async (req, res) => {
       data: {
         pan: apiRes.data.pan,
         name: formattedName,
+        status: apiRes.data.status,
         category: apiRes.data.category,
         aadhaar_seeding_status: apiRes.data.aadhaar_seeding_status,
       },
@@ -1061,14 +1068,17 @@ export const verifyBankPennyDrop = async (req, res) => {
       });
     }
 
-
     const profileName = normalizeName(users[0].name);
     const bankNameAtBank = normalizeName(apiRes.data.name_at_bank || "");
 
     // Split into tokens & remove very small words (like A, K, M)
-    const profileTokens = profileName.split(" ").filter(token => token.length > 1);
+    const profileTokens = profileName
+      .split(" ")
+      .filter((token) => token.length > 1);
 
-    const bankTokens = bankNameAtBank.split(" ").filter(token => token.length > 1);
+    const bankTokens = bankNameAtBank
+      .split(" ")
+      .filter((token) => token.length > 1);
 
     if (!profileTokens.length || !bankTokens.length) {
       return res.status(400).json({
@@ -1077,7 +1087,9 @@ export const verifyBankPennyDrop = async (req, res) => {
     }
 
     // Count matching words
-    const matchCount = profileTokens.filter(token => bankTokens.includes(token)).length;
+    const matchCount = profileTokens.filter((token) =>
+      bankTokens.includes(token),
+    ).length;
 
     // Require at least 1 meaningful word match
     const nameMatched = matchCount >= 1;
@@ -1191,6 +1203,7 @@ export const generateAadhaarOtp = async (req, res) => {
   }
 };
 
+// 🔹 Verify Aadhaar OTP
 export const verifyAadhaarOtp = async (req, res) => {
   try {
     const userId = req.user?.id;
@@ -1286,6 +1299,7 @@ export const verifyAadhaarOtp = async (req, res) => {
         gender: apiRes.data.gender,
         date_of_birth: apiRes.data.date_of_birth,
         aadhaar_verified: true,
+        aadhaar_number: aadhaar_number,
       },
     });
   } catch (error) {
@@ -1296,6 +1310,116 @@ export const verifyAadhaarOtp = async (req, res) => {
 
     return res.status(500).json({
       message: "Aadhaar verification service failed",
+    });
+  }
+};
+
+// Verify GST using GSTIN Search API
+export const verifyGST = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    const { gst_number } = req.body;
+
+    if (!userId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+
+    if (!gst_number) {
+      return res.status(400).json({
+        message: "GST number is required",
+      });
+    }
+
+    // 🔎 Basic GSTIN format validation (15 chars)
+    const gstRegex =
+      /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+
+    if (!gstRegex.test(gst_number)) {
+      return res.status(422).json({
+        message: "Invalid GSTIN format",
+      });
+    }
+
+    // 🔐 Get Sandbox JWT
+    const token = await getSandboxToken();
+
+    // 🔹 Call GST Search API
+    const response = await axios.post(
+      `${process.env.SANDBOX_BASE_URL}/gst/compliance/public/gstin/search`,
+      {
+        gstin: gst_number,
+      },
+      {
+        headers: {
+          Authorization: token, // ⚠️ NO Bearer
+          "x-api-key": process.env.SANDBOX_API_KEY,
+          "x-api-version": process.env.SANDBOX_API_VERSION,
+          "Content-Type": "application/json",
+        },
+        timeout: 30000,
+      },
+    );
+
+    const apiRes = response.data;
+
+    // ❌ No record found
+    if (
+      apiRes?.data?.status_cd === "0" ||
+      apiRes?.data?.error?.error_cd === "FO8000"
+    ) {
+      return res.status(404).json({
+        message: "No GST record found",
+      });
+    }
+
+    const gstData = apiRes?.data?.data;
+
+    if (!gstData) {
+      return res.status(400).json({
+        message: "GST verification failed",
+      });
+    }
+
+    // ✅ GST Verified (Status should be Active ideally)
+    const isActive = gstData.sts === "Active";
+
+    await pool.query(
+      `
+      INSERT INTO tbl_dsa_kyc (
+        user_id,
+        gst_number,
+        gst_verified,
+        gst_kyc_data,
+        updated_at
+      )
+      VALUES ($1, $2, $3, $4, NOW())
+      ON CONFLICT (user_id)
+      DO UPDATE SET
+        gst_number = EXCLUDED.gst_number,
+        gst_verified = EXCLUDED.gst_verified,
+        gst_kyc_data = EXCLUDED.gst_kyc_data,
+        updated_at = NOW()
+      `,
+      [userId, gst_number, isActive, JSON.stringify(gstData)],
+    );
+
+    return res.status(200).json({
+      message: "GST verified successfully",
+      data: {
+        gst_number: gst_number,
+        legal_name: gstData.lgnm,
+        trade_name: gstData.tradeNam,
+        constitution: gstData.ctb,
+        gst_status: gstData.sts,
+        registration_date: gstData.rgdt,
+        gst_verified: isActive,
+      },
+    });
+  } catch (error) {
+    console.error("GST Verify Error:", error?.response?.data || error.message);
+
+    return res.status(500).json({
+      message: "GST verification service failed",
     });
   }
 };

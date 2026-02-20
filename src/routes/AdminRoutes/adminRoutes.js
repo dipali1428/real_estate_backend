@@ -23,6 +23,7 @@ import {
   getCibilRequests,
   getAllDetailLeads,
   getAllReferralLeads,
+  getAllCarrerApplication,
 } from "../../controllers/AdminController/adminController.js";
 
 import { uploadCSV } from "../../middleware/uploadCSVMiddleware.js";
@@ -50,6 +51,9 @@ router.put("/rolelist/:id", authenticateToken, requireAdmin, updateRoleUser);
 // Get Contact Us Enquiries and Update Status
 router.get("/contactus", authenticateToken, requireAdminAndHR, getContactUs);
 router.put("/contactus/status/:enquiry_id", authenticateToken, requireAdminAndHR, updateContactStatus);
+
+// Get Carrer Application Enquiries 
+router.get("/career-applications", authenticateToken, requireAdminAndHR, getAllCarrerApplication);
 
 router.get("/tickets", authenticateToken, requireAdmin, getAllTickets);
 router.put("/tickets/:id/solve", authenticateToken, requireAdmin, solveTicket);
