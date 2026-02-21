@@ -4,8 +4,8 @@ import cron from "node-cron";
 import pool from "../config/db.js";
 
 // Clean share name
-const cleanShareName = (name) =>
-  name.replace(/\b(Unlisted Shares|Limited|Ltd|Share|Shares)\b/gi, "").trim();
+// const cleanShareName = (name) =>
+//   name.replace(/\b(Unlisted Shares|Limited|Ltd|Share|Shares)\b/gi, "").trim();
 
 // Convert share name → URL slug
 const generateSlug = (name) =>
