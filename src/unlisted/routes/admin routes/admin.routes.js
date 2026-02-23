@@ -23,6 +23,7 @@ import { getUserPortfolio } from "../../controllers/adminController/adminUserPor
 
 
 import { createEnquiry, getAllEnquiries } from '../../controllers/adminController/enquiryController.js';
+import {getDematAccount} from "../../controllers/userController/demat.js"
 
 
 const router = express.Router();
@@ -82,6 +83,12 @@ router.get("/shares/:share_id/graph", getSharePriceGraph);
    USER PORTFOLIO
 =========================== */
 router.get("/user/portfolio", authenticateToken, requireUnlistedAdmin, getUserPortfolio);
+router.get(
+  "/user/demat/:userId",
+  authenticateToken,
+  requireUnlistedAdmin,
+  getDematAccount
+);
 
 router.post('/enquiries', createEnquiry);
 router.get("/enquiries", requireUnlistedAdmin, getAllEnquiries);

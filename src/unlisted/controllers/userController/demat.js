@@ -1,3 +1,5 @@
+
+import pool from "../../../config/db.js"
 export const addDematAccount = async (req, res) => {
   const client = await pool.connect();
 
@@ -81,5 +83,46 @@ export const addDematAccount = async (req, res) => {
     });
   } finally {
     client.release();
+  }
+};
+
+export const getDematAccount = async (req, res) => {
+  try {
+    const { userId } = req.params;
+
+    const query = `
+      SELECT 
+        id,
+        user_id,
+        dp_id,
+        client_id,
+        depository,
+        demat_name,
+        created_at
+      FROM cus_demat_accounts
+      WHERE user_id = $1
+    `;
+
+    const { rows } = await pool.query(query, [userId]);
+
+    if (rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Demat account not found"
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: rows[0]
+    });
+
+  } catch (error) {
+    console.error("ADMIN GET DEMAT ERROR:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch demat details"
+    });
   }
 };

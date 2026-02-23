@@ -4,22 +4,29 @@ export const getUserPortfolio = async (req, res) => {
   try {
     const query = `
       SELECT
-        c.name AS company_name,
-        s.quantity,
-        s.price,
-        (s.quantity * s.price) AS total_value,
-        s.min_lot_size,
-        s.min_investment,
-        s.depository
-      FROM shares s
-      JOIN unlisted_companies c ON c.id = s.company_id
+        id,
+        shares_name AS company_name,
+        price,
+        min_lot_size,
+        depository_applicable,
+        (price * COALESCE(min_lot_size, 0)) AS total_value
+      FROM shares
+      WHERE is_active = true
+      ORDER BY shares_name ASC
     `;
 
     const { rows } = await pool.query(query);
-    res.json(rows);
+
+    return res.status(200).json({
+      success: true,
+      data: rows,
+    });
 
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: err.message });
+    console.error("GET USER PORTFOLIO ERROR:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch portfolio",
+    });
   }
 };

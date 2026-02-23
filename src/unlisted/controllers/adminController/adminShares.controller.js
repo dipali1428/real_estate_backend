@@ -33,7 +33,7 @@ export const getAllShares = async (req, res) => {
       "SELECT * FROM shares ORDER BY updated_at DESC"
     );
     res.json(rows);
-    console.log(rows);
+  
   } catch (err) {
     console.error("GET SHARES ERROR:", err);
     res.status(500).json({ message: "Failed to fetch shares" });

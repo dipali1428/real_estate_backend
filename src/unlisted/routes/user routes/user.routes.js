@@ -7,6 +7,8 @@ import userPortfolio from "../../controllers/userController/userPortfolio.contro
 import userTransactions from "../../controllers/userController/userTransaction.controller.js";
 import filterTransactions from "../../controllers/userController/userTransactionsFilter.controller.js";
 import getUserShares from "../../controllers/userController/userShares.controller.js";
+import { authenticateToken } from "../../../middleware/authMiddleware.js";
+import {  requireDsaAndCustomer } from "../../../middleware/roleMiddleware.js";
 
 import {
   getUserProfile,
@@ -14,6 +16,12 @@ import {
   changePassword,
   deleteAccount,
 } from "../../controllers/userController/userProfile.controller.js";
+import {
+  verifyPanAndUpdateProfile,
+  verifyBankPennyDrop,
+  generateAadhaarOtp,
+  verifyAadhaarOtp,
+} from "../../../controllers/DsaController/dsaController.js";
 
 import { addDematAccount } from "../../controllers/userController/demat.js";
 
@@ -53,6 +61,11 @@ router.delete("/delete-account", deleteAccount);
 // DEMAT
 // ==========================
 router.post("/demat/add", addDematAccount);
+
+router.post("/verify-pan", authenticateToken, requireDsaAndCustomer, verifyPanAndUpdateProfile);
+router.post("/verify-bank", authenticateToken, requireDsaAndCustomer, verifyBankPennyDrop);
+router.post("/aadhaar/generate-otp", authenticateToken, requireDsaAndCustomer, generateAadhaarOtp);
+router.post("/aadhaar/verify-otp", authenticateToken, requireDsaAndCustomer, verifyAadhaarOtp);
 
 // ==========================
 // LOGOUT

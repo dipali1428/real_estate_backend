@@ -5,13 +5,7 @@ import { requireUnlistedAdmin } from "../../../middleware/roleMiddleware.js";
 // Analytics Controller
 import {
    getSharesSummary,
-   getRecentTransactions,
-   getPendingShareUpdates,
-   bulkApproveShares,
-   getPendingTransactionAlerts,
    getHighInvestmentShares,
-   getShareUpdateLogs,
-   getTransactionLogs,
    exportSharesCSV,
    exportTransactionsCSV,
    filterShares,
@@ -30,35 +24,9 @@ const adminAuth = [authenticateToken, requireUnlistedAdmin];
 =========================== */
 router.get("/shares-summary", adminAuth, getSharesSummary);
 
-/* ===========================
-   RECENT TRANSACTIONS
-=========================== */
-router.get("/transactions/recent", adminAuth, getRecentTransactions);
-
-/* ===========================
-   PENDING SHARE UPDATES
-=========================== */
-router.get("/shares/pending-updates", adminAuth, getPendingShareUpdates);
-
-/* ===========================
-   BULK OPERATIONS
-=========================== */
-router.post("/shares/bulk-approve", adminAuth, bulkApproveShares);
-
-// router.post("/companies/bulk-delete", adminAuth, bulkDeleteCompanies);
-
-/* ===========================
-   ALERTS
-=========================== */
-router.get("/alerts/pending-transactions", adminAuth, getPendingTransactionAlerts);
 router.get("/alerts/high-investment", adminAuth, getHighInvestmentShares);
 
 
-/* ===========================
-   LOGS
-=========================== */
-router.get("/logs/shares", adminAuth, getShareUpdateLogs);
-router.get("/logs/transactions", adminAuth, getTransactionLogs);
 
 /* ===========================
    EXPORT CSV

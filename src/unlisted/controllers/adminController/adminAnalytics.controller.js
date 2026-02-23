@@ -44,153 +44,13 @@ export const getSharesSummary = async (req, res) => {
 
 
 
-/* ===========================
-   RECENT TRANSACTIONS
-=========================== */
-export const getRecentTransactions = async (req, res) => {
-  try {
-    const result = await pool.query(`
-      SELECT 
-        t.id AS txn_id,
-        u.name AS user_name,
-        s.shares_name AS company_name,
-        t.type AS transaction_type,
-        t.quantity,
-        s.price,
-        (t.quantity * s.price) AS total_amount,
-        t.status,
-        t.createdat AS timestamp
-      FROM unlisted_transactions t
-      LEFT JOIN tbl_registeredusers u ON u.id = t.user_id
-      LEFT JOIN shares s ON s.id = t.share_id
-      ORDER BY t.createdat DESC
-      LIMIT 10
-    `);
-
-    res.json({
-      success: true,
-      data: result.rows
-    });
-
-  } catch (err) {
-    console.error("Recent Transactions Error:", err);
-    res.status(500).json({
-      success: false,
-      message: "Failed to fetch recent transactions"
-    });
-  }
-};
 
 
-/* ===========================
-   PENDING SHARE UPDATES
-=========================== */
-export const getPendingShareUpdates = async (req, res) => {
-  try {
-    const result = await pool.query(`
-      SELECT 
-        id AS share_id,
-        shares_name AS company_name,
-        price,
-        min_lot_size,
-        (price * min_lot_size) AS min_investment,
-        depository_applicable,
-        updated_at AS requested_at
-      FROM shares
-      WHERE status = 'PENDING'
-      ORDER BY updated_at DESC
-    `);
 
-    res.json({
-      success: true,
-      data: result.rows
-    });
-
-  } catch (err) {
-    console.error("Pending Share Updates Error:", err);
-    res.status(500).json({
-      success: false,
-      message: "Failed to fetch pending share updates"
-    });
-  }
-};
-
-
-/* ===========================
-   BULK APPROVE SHARES
-=========================== */
-export const bulkApproveShares = async (req, res) => {
-  try {
-    const { shareIds } = req.body; // expects array of IDs
-
-    if (!Array.isArray(shareIds) || shareIds.length === 0) {
-      return res.status(400).json({
-        success: false,
-        message: "shareIds array is required",
-      });
-    }
-
-    const result = await pool.query(
-      `
-      UPDATE shares
-      SET status = 'APPROVED',
-          updated_at = NOW()
-      WHERE id = ANY($1::int[])
-      RETURNING id
-      `,
-      [shareIds]
-    );
-
-    res.json({
-      success: true,
-      message: "Shares approved successfully",
-      updatedCount: result.rowCount,
-      updatedIds: result.rows.map(r => r.id)
-    });
-
-  } catch (err) {
-    console.error("Bulk Approve Shares Error:", err);
-    res.status(500).json({
-      success: false,
-      message: "Failed to approve shares",
-    });
-  }
-};
-
-
-/* ===========================
-   BULK DELETE COMPANIES
-=========================== */
-export const bulkDeleteCompanies = async (req, res) => {
-  try {
-    const { companyIds } = req.body; // expects array of IDs
-    if (!companyIds || !companyIds.length)
-      return res.status(400).json({ message: "companyIds array is required" });
-
-    await pool.query(`DELETE FROM unlisted_companies WHERE id = ANY($1::int[])`, [companyIds]);
-    res.json({ message: "Companies deleted successfully" });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: err.message });
-  }
-};
 
 /* ===========================
    ALERTS
 =========================== */
-export const getPendingTransactionAlerts = async (req, res) => {
-  try {
-    const result = await pool.query(`
-      SELECT COUNT(*) AS pending_transactions 
-      FROM unlisted_transactions 
-      WHERE status='PENDING'
-    `);
-    res.json({ pendingTransactions: Number(result.rows[0].pending_transactions) });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: err.message });
-  }
-};
 
 export const getHighInvestmentShares = async (req, res) => {
   try {
@@ -207,81 +67,68 @@ export const getHighInvestmentShares = async (req, res) => {
   }
 };
 
-/* ===========================
-   LOGS / AUDIT
-=========================== */
-export const getShareUpdateLogs = async (req, res) => {
-  try {
-    const result = await pool.query(`
-      SELECT 
-        id,
-        shares_name AS company_name,
-        price,
-        min_lot_size,
-        updated_at
-      FROM shares
-      ORDER BY updated_at DESC
-      LIMIT 20
-    `);
 
-    res.json({
-      success: true,
-      data: result.rows
-    });
-
-  } catch (err) {
-    console.error("Share Update Logs Error:", err);
-    res.status(500).json({
-      success: false,
-      message: "Failed to fetch share updates"
-    });
-  }
-};
-
-
-
-export const getTransactionLogs = async (req, res) => {
-  try {
-    const result = await pool.query(`
-      SELECT t.id AS txn_id, u.name AS user_name, c.name AS company_name, 
-             t.quantity, s.price, (t.quantity * s.price) AS total_amount, t.status, t.updatedat
-      FROM unlisted_transactions t
-      LEFT JOIN unlisted_users u ON u.id = t.user_id
-      LEFT JOIN unlisted_shares s ON s.id = t.share_id
-      LEFT JOIN unlisted_companies c ON c.id = s.company_id
-      ORDER BY t.updatedat DESC
-    `);
-    res.json(result.rows);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: err.message });
-  }
-};
 
 /* ===========================
    CSV EXPORT
 =========================== */
+
 export const exportSharesCSV = async (req, res) => {
   try {
-    const result = await pool.query(`
-      SELECT id AS share_id, company_id, price, quantity, min_lot_size, min_investment, depository, createdat, updatedat
+    const query = `
+      SELECT 
+        id,
+        shares_name,
+        logo_url,
+        price,
+        depository_applicable,
+        min_lot_size,
+        clean_name,
+        is_active,
+        status,
+        created_at,
+        updated_at
       FROM shares
-    `);
+      ORDER BY id ASC
+    `;
 
-    const parser = new Parser({
-      fields: ["share_id", "company_id", "price", "quantity", "min_lot_size", "min_investment", "depository", "createdat", "updatedat"]
+    const { rows } = await pool.query(query);
+
+    const fields = [
+      "id",
+      "shares_name",
+      "logo_url",
+      "price",
+      "depository_applicable",
+      "min_lot_size",
+      "clean_name",
+      "is_active",
+      "status",
+      "created_at",
+      "updated_at"
+    ];
+
+    const parser = new Parser({ fields });
+    const csv = parser.parse(rows);
+
+    res.setHeader("Content-Type", "text/csv");
+    res.setHeader(
+      "Content-Disposition",
+      "attachment; filename=unlisted_shares.csv"
+    );
+
+    return res.status(200).send(csv);
+
+  } catch (error) {
+    console.error("Export Shares CSV Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to export shares CSV",
+      error: error.message
     });
-    const csv = parser.parse(result.rows);
-
-    res.header("Content-Type", "text/csv");
-    res.attachment("shares.csv");
-    res.send(csv);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: err.message });
   }
 };
-
 export const exportTransactionsCSV = async (req, res) => {
   try {
     const result = await pool.query(`SELECT * FROM unlisted_transactions`);
@@ -302,29 +149,68 @@ export const exportTransactionsCSV = async (req, res) => {
 =========================== */
 export const filterShares = async (req, res) => {
   try {
-    const { minPrice, maxPrice, minInvestment, depository } = req.query;
+    const { minPrice, maxPrice, minLotSize, depository, status } = req.query;
+
     const conditions = [];
     const values = [];
     let idx = 1;
 
-    if (minPrice) { conditions.push(`s.price >= $${idx++}`); values.push(minPrice); }
-    if (maxPrice) { conditions.push(`s.price <= $${idx++}`); values.push(maxPrice); }
-    if (minInvestment) { conditions.push(`s.min_investment >= $${idx++}`); values.push(minInvestment); }
-    if (depository) { conditions.push(`s.depository = $${idx++}`); values.push(depository); }
+    if (minPrice) {
+      conditions.push(`price >= $${idx++}`);
+      values.push(minPrice);
+    }
+
+    if (maxPrice) {
+      conditions.push(`price <= $${idx++}`);
+      values.push(maxPrice);
+    }
+
+    if (minLotSize) {
+      conditions.push(`min_lot_size >= $${idx++}`);
+      values.push(minLotSize);
+    }
+
+    if (depository) {
+      conditions.push(`depository_applicable = $${idx++}`);
+      values.push(depository);
+    }
+
+    if (status) {
+      conditions.push(`status = $${idx++}`);
+      values.push(status);
+    }
 
     const query = `
-      SELECT s.id AS share_id, c.name AS company_name, s.price, s.quantity, s.min_lot_size, s.min_investment, s.depository
-      FROM unlisted_shares s
-      JOIN unlisted_companies c ON c.id = s.company_id
+      SELECT 
+        id,
+        shares_name,
+        price,
+        min_lot_size,
+        depository_applicable,
+        status,
+        created_at,
+        updated_at
+      FROM shares
       ${conditions.length ? "WHERE " + conditions.join(" AND ") : ""}
-      ORDER BY s.createdat DESC
+      ORDER BY created_at DESC
     `;
 
-    const result = await pool.query(query, values);
-    res.json(result.rows);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: err.message });
+    const { rows } = await pool.query(query, values);
+
+    return res.status(200).json({
+      success: true,
+      totalRecords: rows.length,
+      data: rows
+    });
+
+  } catch (error) {
+    console.error("Filter Shares Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to filter shares",
+      error: error.message
+    });
   }
 };
 
