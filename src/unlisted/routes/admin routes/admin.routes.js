@@ -71,8 +71,8 @@ router.post("/transactions/reject", authenticateToken, requireUnlistedAdmin, rej
 =========================== */
 router.get("/shares", getAllShares);
 router.post("/shares/add", authenticateToken, requireUnlistedAdmin, addShare);
-router.put("/shares/update", authenticateToken, requireUnlistedAdmin, updateShare);
-router.delete("/shares/delete", authenticateToken, requireUnlistedAdmin, deleteShare);
+router.put("/shares/update/:id", authenticateToken, requireUnlistedAdmin, updateShare);
+router.delete("/shares/delete/:id", authenticateToken, requireUnlistedAdmin, deleteShare);
 
 router.post("/shares/uploadSharesWithHistory", authenticateToken, requireUnlistedAdmin, uploadSharesWithHistory);
 

@@ -6,8 +6,6 @@ export const getCorporateActions = async (req, res) => {
 console.log(result.rows);
 
   try {
-
-    
     const result = await pool.query(`
       SELECT ca.id, s.shares_name, ca.title, ca.description, ca.type,
              ca.source, ca.source_url, ca.action_date
@@ -64,7 +62,7 @@ export const getCorporateActionsByType = async (req, res) => {
       JOIN shares s ON s.id = ca.share_id
       WHERE ca.type = $1
       ORDER BY ca.action_date DESC
-    `, [type.toUpperCase()]);
+    `, [type.toUpperCase()]); 
 
     res.json({
       success: true,

@@ -98,6 +98,14 @@ export const addShare = async (req, res) => {
 export const updateShare = async (req, res) => {
   try {
     const { id } = req.params;
+
+    if (!id) {
+      return res.status(400).json({
+        success: false,
+        message: "Share ID is required",
+      });
+    }
+
     const {
       shares_name,
       logo_url,
@@ -105,6 +113,17 @@ export const updateShare = async (req, res) => {
       min_lot_size,
       depository_applicable,
     } = req.body;
+
+    // Convert numeric fields safely
+    const numericPrice =
+      price !== undefined && price !== null && price !== ""
+        ? Number(price)
+        : null;
+
+    const numericLotSize =
+      min_lot_size !== undefined && min_lot_size !== null && min_lot_size !== ""
+        ? Number(min_lot_size)
+        : null;
 
     const result = await pool.query(
       `
@@ -119,26 +138,34 @@ export const updateShare = async (req, res) => {
       RETURNING *
       `,
       [
-        shares_name,
-        logo_url,
-        price,
-        min_lot_size,
-        depository_applicable,
+        shares_name ? shares_name.trim() : null,
+        logo_url ? logo_url.trim() : null,
+        numericPrice,
+        numericLotSize,
+        depository_applicable ? depository_applicable.trim() : null,
         id,
       ]
     );
 
     if (result.rowCount === 0) {
-      return res.status(404).json({ message: "Share not found" });
+      return res.status(404).json({
+        success: false,
+        message: "Share not found",
+      });
     }
 
-    res.json({
+    return res.status(200).json({
+      success: true,
       message: "Share updated successfully",
-      share: result.rows[0],
+      data: result.rows[0],
     });
+
   } catch (err) {
     console.error("UPDATE SHARE ERROR:", err);
-    res.status(500).json({ message: "Failed to update share" });
+    return res.status(500).json({
+      success: false,
+      message: "Failed to update share",
+    });
   }
 };
 
