@@ -1,10 +1,10 @@
-import pool from "../../../config/db.js";
+import pool from '../../../config/db.js';
 
 const userPortfolio = async (req, res) => {
   try {
     const userId = req.user.id;
 
-const query = `
+    const query = `
   SELECT
     s.id AS share_id,
     s.shares_name AS company_name,
@@ -34,12 +34,13 @@ const query = `
   ORDER BY invested_value DESC;
 `;
 
-
-    const { rows } = await pool.query(query, [userId]);
-    res.status(200).json({ success: true, data: rows });
+    const {rows} = await pool.query (query, [userId]);
+    res.status (200).json ({success: true, data: rows});
   } catch (error) {
-    console.error("User portfolio error:", error);
-    res.status(500).json({ success: false, message: "Failed to fetch portfolio" });
+    console.error ('User portfolio error:', error);
+    res
+      .status (500)
+      .json ({success: false, message: 'Failed to fetch portfolio'});
   }
 };
 

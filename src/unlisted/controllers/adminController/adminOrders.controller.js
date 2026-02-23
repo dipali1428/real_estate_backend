@@ -1,11 +1,11 @@
-import pool from "../../../config/db.js";
+import pool from '../../../config/db.js';
 
 /* ===========================
    GET ALL ORDERS
 =========================== */
 export const getAllOrders = async (req, res) => {
   try {
-    const result = await pool.query(`
+    const result = await pool.query (`
       SELECT 
         o.id AS order_id,
         u.name AS user_name,
@@ -19,20 +19,19 @@ export const getAllOrders = async (req, res) => {
       JOIN shares c ON c.id = o.shares_id
       ORDER BY o.created_at DESC
     `);
-    res.json(result.rows);
+    res.json (result.rows);
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: err.message });
+    console.error (err);
+    res.status (500).json ({error: err.message});
   }
 };
-
 
 /* ===========================
    GET PENDING ORDERS
 =========================== */
 export const getPendingOrders = async (req, res) => {
   try {
-    const result = await pool.query(`
+    const result = await pool.query (`
       SELECT
         o.id,
         o.user_id,
@@ -47,31 +46,31 @@ export const getPendingOrders = async (req, res) => {
       ORDER BY o.created_at DESC
     `);
 
-    res.json(result.rows);
+    res.json (result.rows);
   } catch (err) {
-    console.error("GET PENDING ORDERS ERROR:", err);
-    res.status(500).json({ error: err.message });
+    console.error ('GET PENDING ORDERS ERROR:', err);
+    res.status (500).json ({error: err.message});
   }
 };
-
 
 /* ===========================
    APPROVE ORDER
 =========================== */
 export const approveOrder = async (req, res) => {
   try {
-    const { orderId } = req.params;
-    if (!orderId) return res.status(400).json({ message: "Order ID is required" });
+    const {orderId} = req.params;
+    if (!orderId)
+      return res.status (400).json ({message: 'Order ID is required'});
 
-    await pool.query(
+    await pool.query (
       `UPDATE orders SET status='APPROVED', updated_at=NOW() WHERE id=$1`,
       [orderId]
     );
 
-    res.json({ message: "Order approved successfully" });
+    res.json ({message: 'Order approved successfully'});
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: err.message });
+    console.error (err);
+    res.status (500).json ({error: err.message});
   }
 };
 
@@ -80,17 +79,18 @@ export const approveOrder = async (req, res) => {
 =========================== */
 export const rejectOrder = async (req, res) => {
   try {
-    const { orderId } = req.params;
-    if (!orderId) return res.status(400).json({ message: "Order ID is required" });
+    const {orderId} = req.params;
+    if (!orderId)
+      return res.status (400).json ({message: 'Order ID is required'});
 
-    await pool.query(
+    await pool.query (
       `UPDATE orders SET status='REJECTED', updated_at=NOW() WHERE id=$1`,
       [orderId]
     );
 
-    res.json({ message: "Order rejected successfully" });
+    res.json ({message: 'Order rejected successfully'});
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: err.message });
+    console.error (err);
+    res.status (500).json ({error: err.message});
   }
 };

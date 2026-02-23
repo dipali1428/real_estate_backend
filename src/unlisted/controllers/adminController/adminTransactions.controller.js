@@ -1,11 +1,11 @@
-import pool from "../../../config/db.js";
+import pool from '../../../config/db.js';
 
 /* ===========================
    GET ALL TRANSACTIONS
 =========================== */
 export const getAllTransactions = async (req, res) => {
   try {
-    const { rows } = await pool.query(`
+    const {rows} = await pool.query (`
       SELECT 
         t.id AS txn_id,
         u.name AS user_name,
@@ -22,20 +22,19 @@ export const getAllTransactions = async (req, res) => {
       ORDER BY t.createdat DESC
     `);
 
-    res.status(200).json(rows);
+    res.status (200).json (rows);
   } catch (err) {
-    console.error("GET TRANSACTIONS ERROR:", err);
-    res.status(500).json({ message: "Failed to fetch transactions" });
+    console.error ('GET TRANSACTIONS ERROR:', err);
+    res.status (500).json ({message: 'Failed to fetch transactions'});
   }
 };
-
 
 /* ===========================
    GET PENDING TRANSACTIONS
 =========================== */
 export const getPendingTransactions = async (req, res) => {
   try {
-    const { rows } = await pool.query(`
+    const {rows} = await pool.query (`
       SELECT 
         t.id AS txn_id,
         u.name AS user_name,
@@ -53,40 +52,41 @@ export const getPendingTransactions = async (req, res) => {
       ORDER BY t.createdat DESC
     `);
 
-    res.status(200).json(rows);
+    res.status (200).json (rows);
   } catch (err) {
-    console.error("GET PENDING TRANSACTIONS ERROR:", err);
-    res.status(500).json({ message: "Failed to fetch pending transactions" });
+    console.error ('GET PENDING TRANSACTIONS ERROR:', err);
+    res.status (500).json ({message: 'Failed to fetch pending transactions'});
   }
 };
-
 
 /* ===========================
    ADD NEW TRANSACTION
 =========================== */
 export const addTransaction = async (req, res) => {
   try {
-    const { user_id, share_id, quantity, type } = req.body;
+    const {user_id, share_id, quantity, type} = req.body;
 
     /* ===========================
        VALIDATION
     =========================== */
     if (!user_id || !share_id || !quantity || !type) {
-      return res.status(400).json({ message: "Missing required fields" });
+      return res.status (400).json ({message: 'Missing required fields'});
     }
 
     if (quantity <= 0) {
-      return res.status(400).json({ message: "Quantity must be greater than 0" });
+      return res
+        .status (400)
+        .json ({message: 'Quantity must be greater than 0'});
     }
 
-    if (!["BUY", "SELL"].includes(type.toUpperCase())) {
-      return res.status(400).json({ message: "Type must be BUY or SELL" });
+    if (!['BUY', 'SELL'].includes (type.toUpperCase ())) {
+      return res.status (400).json ({message: 'Type must be BUY or SELL'});
     }
 
     /* ===========================
        FETCH SHARE DETAILS
     =========================== */
-    const shareResult = await pool.query(
+    const shareResult = await pool.query (
       `SELECT id, shares_name, price, min_lot_size 
        FROM shares 
        WHERE id = $1`,
@@ -94,7 +94,7 @@ export const addTransaction = async (req, res) => {
     );
 
     if (shareResult.rows.length === 0) {
-      return res.status(404).json({ message: "Share not found" });
+      return res.status (404).json ({message: 'Share not found'});
     }
 
     const share = shareResult.rows[0];
@@ -103,7 +103,7 @@ export const addTransaction = async (req, res) => {
        CHECK MIN LOT SIZE
     =========================== */
     if (quantity < share.min_lot_size) {
-      return res.status(400).json({
+      return res.status (400).json ({
         message: `Minimum lot size is ${share.min_lot_size}`,
       });
     }
@@ -116,19 +116,19 @@ export const addTransaction = async (req, res) => {
     /* ===========================
        INSERT TRANSACTION
     =========================== */
-    const { rows } = await pool.query(
+    const {rows} = await pool.query (
       `INSERT INTO unlisted_transactions
        (user_id, share_id, quantity, type, status, createdat, updatedat)
        VALUES ($1, $2, $3, $4, 'PENDING', NOW(), NOW())
        RETURNING *`,
-      [user_id, share_id, quantity, type.toUpperCase()]
+      [user_id, share_id, quantity, type.toUpperCase ()]
     );
 
     /* ===========================
        RESPONSE
     =========================== */
-    res.status(201).json({
-      message: "Transaction created successfully",
+    res.status (201).json ({
+      message: 'Transaction created successfully',
       transaction: rows[0],
       share_details: {
         shares_name: share.shares_name,
@@ -137,26 +137,24 @@ export const addTransaction = async (req, res) => {
         total_amount: totalAmount,
       },
     });
-
   } catch (err) {
-    console.error("ADD TRANSACTION ERROR:", err);
-    res.status(500).json({ message: "Failed to add transaction" });
+    console.error ('ADD TRANSACTION ERROR:', err);
+    res.status (500).json ({message: 'Failed to add transaction'});
   }
 };
-
 
 /* ===========================
    APPROVE TRANSACTION
 =========================== */
 export const approveTransaction = async (req, res) => {
   try {
-    const { transaction_id } = req.body;
+    const {transaction_id} = req.body;
 
     if (!transaction_id) {
-      return res.status(400).json({ message: "Missing transaction_id" });
+      return res.status (400).json ({message: 'Missing transaction_id'});
     }
 
-    const { rows } = await pool.query(
+    const {rows} = await pool.query (
       `UPDATE unlisted_transactions
        SET status = 'APPROVED', updatedat = NOW()
        WHERE id = $1
@@ -165,13 +163,13 @@ export const approveTransaction = async (req, res) => {
     );
 
     if (rows.length === 0) {
-      return res.status(404).json({ message: "Transaction not found" });
+      return res.status (404).json ({message: 'Transaction not found'});
     }
 
-    res.status(200).json(rows[0]);
+    res.status (200).json (rows[0]);
   } catch (err) {
-    console.error("APPROVE TRANSACTION ERROR:", err);
-    res.status(500).json({ message: "Failed to approve transaction" });
+    console.error ('APPROVE TRANSACTION ERROR:', err);
+    res.status (500).json ({message: 'Failed to approve transaction'});
   }
 };
 
@@ -180,13 +178,13 @@ export const approveTransaction = async (req, res) => {
 =========================== */
 export const rejectTransaction = async (req, res) => {
   try {
-    const { transaction_id } = req.body;
+    const {transaction_id} = req.body;
 
     if (!transaction_id) {
-      return res.status(400).json({ message: "Missing transaction_id" });
+      return res.status (400).json ({message: 'Missing transaction_id'});
     }
 
-    const { rows } = await pool.query(
+    const {rows} = await pool.query (
       `UPDATE unlisted_transactions
        SET status = 'REJECTED', updatedat = NOW()
        WHERE id = $1
@@ -195,12 +193,12 @@ export const rejectTransaction = async (req, res) => {
     );
 
     if (rows.length === 0) {
-      return res.status(404).json({ message: "Transaction not found" });
+      return res.status (404).json ({message: 'Transaction not found'});
     }
 
-    res.status(200).json(rows[0]);
+    res.status (200).json (rows[0]);
   } catch (err) {
-    console.error("REJECT TRANSACTION ERROR:", err);
-    res.status(500).json({ message: "Failed to reject transaction" });
+    console.error ('REJECT TRANSACTION ERROR:', err);
+    res.status (500).json ({message: 'Failed to reject transaction'});
   }
 };

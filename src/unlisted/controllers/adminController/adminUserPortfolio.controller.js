@@ -1,4 +1,4 @@
-import pool from "../../../config/db.js";
+import pool from '../../../config/db.js';
 
 export const getUserPortfolio = async (req, res) => {
   try {
@@ -15,18 +15,17 @@ export const getUserPortfolio = async (req, res) => {
       ORDER BY shares_name ASC
     `;
 
-    const { rows } = await pool.query(query);
+    const {rows} = await pool.query (query);
 
-    return res.status(200).json({
+    return res.status (200).json ({
       success: true,
       data: rows,
     });
-
   } catch (err) {
-    console.error("GET USER PORTFOLIO ERROR:", err);
-    return res.status(500).json({
+    console.error ('GET USER PORTFOLIO ERROR:', err);
+    return res.status (500).json ({
       success: false,
-      message: "Failed to fetch portfolio",
+      message: 'Failed to fetch portfolio',
     });
   }
 };

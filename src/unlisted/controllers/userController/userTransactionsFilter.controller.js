@@ -1,9 +1,9 @@
-import pool from "../../../config/db.js";
+import pool from '../../../config/db.js';
 
 const filterTransactions = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { status } = req.query;
+    const {status} = req.query;
 
     let query = `
       SELECT
@@ -23,26 +23,25 @@ const filterTransactions = async (req, res) => {
 
     if (status) {
       query += ` AND t.status = $${params.length + 1}`;
-      params.push(status);
+      params.push (status);
     }
 
     query += ` ORDER BY t.createdat DESC`;
 
-    const { rows } = await pool.query(query, params);
+    const {rows} = await pool.query (query, params);
 
-    return res.status(200).json({
+    return res.status (200).json ({
       success: true,
       totalRecords: rows.length,
-      data: rows
+      data: rows,
     });
-
   } catch (error) {
-    console.error("User filter transactions error:", error);
+    console.error ('User filter transactions error:', error);
 
-    return res.status(500).json({
+    return res.status (500).json ({
       success: false,
-      message: "Failed to fetch filtered transactions",
-      error: error.message
+      message: 'Failed to fetch filtered transactions',
+      error: error.message,
     });
   }
 };

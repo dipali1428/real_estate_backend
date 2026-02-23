@@ -1,42 +1,43 @@
-import pool from "../../../config/db.js";
-import multer from "multer";
-import xlsx from "xlsx";
-import fs from "fs";
-import path from "path";
+import pool from '../../../config/db.js';
+import multer from 'multer';
+import xlsx from 'xlsx';
+import fs from 'fs';
+import path from 'path';
 
 /* ===========================
    FILE UPLOAD CONFIG
 =========================== */
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, "uploads/"),
+const storage = multer.diskStorage ({
+  destination: (req, file, cb) => cb (null, 'uploads/'),
   filename: (req, file, cb) =>
-    cb(null, Date.now() + path.extname(file.originalname)),
+    cb (null, Date.now () + path.extname (file.originalname)),
 });
 
-const uploadFile = multer({
+const uploadFile = multer ({
   storage,
   fileFilter: (req, file, cb) => {
-    const allowedExt = [".xls", ".xlsx"];
-    if (!allowedExt.includes(path.extname(file.originalname).toLowerCase())) {
-      return cb(new Error("Only XLS/XLSX files are allowed"));
+    const allowedExt = ['.xls', '.xlsx'];
+    if (
+      !allowedExt.includes (path.extname (file.originalname).toLowerCase ())
+    ) {
+      return cb (new Error ('Only XLS/XLSX files are allowed'));
     }
-    cb(null, true);
+    cb (null, true);
   },
-}).single("file");
+}).single ('file');
 
 /* ===========================
    GET ALL SHARES
 =========================== */
 export const getAllShares = async (req, res) => {
   try {
-    const { rows } = await pool.query(
-      "SELECT * FROM shares ORDER BY updated_at DESC"
+    const {rows} = await pool.query (
+      'SELECT * FROM shares ORDER BY updated_at DESC'
     );
-    res.json(rows);
-  
+    res.json (rows);
   } catch (err) {
-    console.error("GET SHARES ERROR:", err);
-    res.status(500).json({ message: "Failed to fetch shares" });
+    console.error ('GET SHARES ERROR:', err);
+    res.status (500).json ({message: 'Failed to fetch shares'});
   }
 };
 
@@ -55,11 +56,11 @@ export const addShare = async (req, res) => {
 
     if (!shares_name || price == null) {
       return res
-        .status(400)
-        .json({ message: "Shares Name and Price are required" });
+        .status (400)
+        .json ({message: 'Shares Name and Price are required'});
     }
 
-    const result = await pool.query(
+    const result = await pool.query (
       `
       INSERT INTO shares
         (shares_name, logo_url, price, depository_applicable, min_lot_size, created_at, updated_at)
@@ -82,13 +83,13 @@ export const addShare = async (req, res) => {
       ]
     );
 
-    res.json({
-      message: "Share added/updated successfully",
+    res.json ({
+      message: 'Share added/updated successfully',
       id: result.rows[0].id,
     });
   } catch (err) {
-    console.error("ADD SHARE ERROR:", err);
-    res.status(500).json({ message: "Failed to add share" });
+    console.error ('ADD SHARE ERROR:', err);
+    res.status (500).json ({message: 'Failed to add share'});
   }
 };
 
@@ -97,12 +98,12 @@ export const addShare = async (req, res) => {
 =========================== */
 export const updateShare = async (req, res) => {
   try {
-    const { id } = req.params;
+    const {id} = req.params;
 
     if (!id) {
-      return res.status(400).json({
+      return res.status (400).json ({
         success: false,
-        message: "Share ID is required",
+        message: 'Share ID is required',
       });
     }
 
@@ -115,17 +116,17 @@ export const updateShare = async (req, res) => {
     } = req.body;
 
     // Convert numeric fields safely
-    const numericPrice =
-      price !== undefined && price !== null && price !== ""
-        ? Number(price)
-        : null;
+    const numericPrice = price !== undefined && price !== null && price !== ''
+      ? Number (price)
+      : null;
 
-    const numericLotSize =
-      min_lot_size !== undefined && min_lot_size !== null && min_lot_size !== ""
-        ? Number(min_lot_size)
-        : null;
+    const numericLotSize = min_lot_size !== undefined &&
+      min_lot_size !== null &&
+      min_lot_size !== ''
+      ? Number (min_lot_size)
+      : null;
 
-    const result = await pool.query(
+    const result = await pool.query (
       `
       UPDATE shares SET
         shares_name = COALESCE($1, shares_name),
@@ -138,33 +139,32 @@ export const updateShare = async (req, res) => {
       RETURNING *
       `,
       [
-        shares_name ? shares_name.trim() : null,
-        logo_url ? logo_url.trim() : null,
+        shares_name ? shares_name.trim () : null,
+        logo_url ? logo_url.trim () : null,
         numericPrice,
         numericLotSize,
-        depository_applicable ? depository_applicable.trim() : null,
+        depository_applicable ? depository_applicable.trim () : null,
         id,
       ]
     );
 
     if (result.rowCount === 0) {
-      return res.status(404).json({
+      return res.status (404).json ({
         success: false,
-        message: "Share not found",
+        message: 'Share not found',
       });
     }
 
-    return res.status(200).json({
+    return res.status (200).json ({
       success: true,
-      message: "Share updated successfully",
+      message: 'Share updated successfully',
       data: result.rows[0],
     });
-
   } catch (err) {
-    console.error("UPDATE SHARE ERROR:", err);
-    return res.status(500).json({
+    console.error ('UPDATE SHARE ERROR:', err);
+    return res.status (500).json ({
       success: false,
-      message: "Failed to update share",
+      message: 'Failed to update share',
     });
   }
 };
@@ -174,21 +174,21 @@ export const updateShare = async (req, res) => {
 =========================== */
 export const deleteShare = async (req, res) => {
   try {
-    const { id } = req.params;
+    const {id} = req.params;
 
-    const result = await pool.query(
-      "DELETE FROM shares WHERE id = $1 RETURNING id",
+    const result = await pool.query (
+      'DELETE FROM shares WHERE id = $1 RETURNING id',
       [id]
     );
 
     if (result.rowCount === 0) {
-      return res.status(404).json({ message: "Share not found" });
+      return res.status (404).json ({message: 'Share not found'});
     }
 
-    res.json({ message: "Share deleted successfully" });
+    res.json ({message: 'Share deleted successfully'});
   } catch (err) {
-    console.error("DELETE SHARE ERROR:", err);
-    res.status(500).json({ message: "Failed to delete share" });
+    console.error ('DELETE SHARE ERROR:', err);
+    res.status (500).json ({message: 'Failed to delete share'});
   }
 };
 
@@ -196,19 +196,19 @@ export const deleteShare = async (req, res) => {
    BULK UPLOAD (ONE FILE → SHARES + HISTORY)
 =========================== */
 export const uploadSharesWithHistory = async (req, res) => {
-  uploadFile(req, res, async (err) => {
-    if (err) return res.status(400).json({ message: err.message });
+  uploadFile (req, res, async err => {
+    if (err) return res.status (400).json ({message: err.message});
     if (!req.file)
-      return res.status(400).json({ message: "Excel file is required" });
+      return res.status (400).json ({message: 'Excel file is required'});
 
-    const client = await pool.connect();
+    const client = await pool.connect ();
 
     try {
-      await client.query("BEGIN");
+      await client.query ('BEGIN');
 
-      const workbook = xlsx.readFile(req.file.path);
+      const workbook = xlsx.readFile (req.file.path);
       const sheet = workbook.Sheets[workbook.SheetNames[0]];
-      const rows = xlsx.utils.sheet_to_json(sheet);
+      const rows = xlsx.utils.sheet_to_json (sheet);
 
       let processed = 0;
       let skipped = 0;
@@ -216,48 +216,42 @@ export const uploadSharesWithHistory = async (req, res) => {
       const excelShareNames = [];
 
       for (const rawRow of rows) {
+        const shares_name = (rawRow['Shares Name'] || '')
+          .toString ()
+          .replace (/\s+/g, ' ')
+          .trim ()
+          .toUpperCase ();
 
-        const shares_name = (rawRow["Shares Name"] || "")
-          .toString()
-          .replace(/\s+/g, " ")
-          .trim()
-          .toUpperCase();
-
-        const price = parseFloat(
-          (rawRow["Price"] || "")
-            .toString()
-            .replace(/[^0-9.]/g, "")
+        const price = parseFloat (
+          (rawRow['Price'] || '').toString ().replace (/[^0-9.]/g, '')
         );
 
-        if (!shares_name || isNaN(price) || price <= 0) {
+        if (!shares_name || isNaN (price) || price <= 0) {
           skipped++;
           continue;
         }
 
         // Store normalized lowercase name for later comparison
-        excelShareNames.push(shares_name.toLowerCase().trim());
+        excelShareNames.push (shares_name.toLowerCase ().trim ());
 
-        const logo_url = rawRow["Logo URL"] || null;
-        const min_lot_size =
-          rawRow["Minimum Lot Size"] != null
-            ? Number(rawRow["Minimum Lot Size"])
-            : null;
-        const depository_applicable =
-          rawRow["Depository Applicable"] || null;
+        const logo_url = rawRow['Logo URL'] || null;
+        const min_lot_size = rawRow['Minimum Lot Size'] != null
+          ? Number (rawRow['Minimum Lot Size'])
+          : null;
+        const depository_applicable = rawRow['Depository Applicable'] || null;
 
         let shareId;
 
-        const existing = await client.query(
+        const existing = await client.query (
           `SELECT id FROM shares
            WHERE LOWER(TRIM(shares_name)) = LOWER(TRIM($1))`,
           [shares_name]
         );
 
         if (existing.rows.length > 0) {
-
           shareId = existing.rows[0].id;
 
-          await client.query(
+          await client.query (
             `UPDATE shares
              SET price = $1,
                  logo_url = COALESCE($2, logo_url),
@@ -266,35 +260,21 @@ export const uploadSharesWithHistory = async (req, res) => {
                  is_active = true,
                  updated_at = NOW()
              WHERE id = $5`,
-            [
-              price,
-              logo_url,
-              min_lot_size,
-              depository_applicable,
-              shareId,
-            ]
+            [price, logo_url, min_lot_size, depository_applicable, shareId]
           );
-
         } else {
-
-          const insert = await client.query(
+          const insert = await client.query (
             `INSERT INTO shares
               (shares_name, logo_url, price, depository_applicable, min_lot_size, is_active, created_at, updated_at)
              VALUES ($1,$2,$3,$4,$5,true,NOW(),NOW())
              RETURNING id`,
-            [
-              shares_name,
-              logo_url,
-              price,
-              depository_applicable,
-              min_lot_size,
-            ]
+            [shares_name, logo_url, price, depository_applicable, min_lot_size]
           );
 
           shareId = insert.rows[0].id;
         }
 
-        await client.query(
+        await client.query (
           `INSERT INTO share_price_history (share_id, price, price_date)
            VALUES ($1, $2, CURRENT_DATE)
            ON CONFLICT (share_id, price_date)
@@ -308,48 +288,45 @@ export const uploadSharesWithHistory = async (req, res) => {
       // 🔥 SOFT DELETE LOGIC (IMPORTANT PART)
 
       if (excelShareNames.length > 0) {
-
-        await client.query(
+        await client.query (
           `UPDATE shares
            SET is_active = false
            WHERE LOWER(TRIM(shares_name)) NOT IN (${excelShareNames
-             .map((_, i) => `$${i + 1}`)
-             .join(",")})`,
+                                                    .map ((_, i) => `$${i + 1}`)
+                                                    .join (',')})`,
           excelShareNames
         );
       }
 
-      await client.query("COMMIT");
-      fs.unlinkSync(req.file.path);
+      await client.query ('COMMIT');
+      fs.unlinkSync (req.file.path);
 
-      res.json({
-        message: "Excel processed successfully",
+      res.json ({
+        message: 'Excel processed successfully',
         rowsProcessed: processed,
         rowsSkipped: skipped,
       });
-
     } catch (error) {
-      await client.query("ROLLBACK");
-      console.error("UPLOAD EXCEL ERROR:", error);
-      res.status(500).json({ message: "Failed to process Excel file" });
+      await client.query ('ROLLBACK');
+      console.error ('UPLOAD EXCEL ERROR:', error);
+      res.status (500).json ({message: 'Failed to process Excel file'});
     } finally {
-      client.release();
+      client.release ();
     }
   });
 };
-
 
 /* ===========================
    GRAPH API
 =========================== */
 export const getSharePriceGraph = async (req, res) => {
   try {
-    const { share_id } = req.params;
-    const { view = "daily" } = req.query;
+    const {share_id} = req.params;
+    const {view = 'daily'} = req.query;
 
-    let query = "";
+    let query = '';
 
-    if (view === "daily") {
+    if (view === 'daily') {
       query = `
         SELECT price_date, price
         FROM share_price_history
@@ -358,7 +335,7 @@ export const getSharePriceGraph = async (req, res) => {
       `;
     }
 
-    if (view === "weekly") {
+    if (view === 'weekly') {
       query = `
         SELECT
           DATE_TRUNC('week', price_date)::date AS price_date,
@@ -370,7 +347,7 @@ export const getSharePriceGraph = async (req, res) => {
       `;
     }
 
-    if (view === "monthly") {
+    if (view === 'monthly') {
       query = `
         SELECT
           DATE_TRUNC('month', price_date)::date AS price_date,
@@ -382,11 +359,11 @@ export const getSharePriceGraph = async (req, res) => {
       `;
     }
 
-    const { rows } = await pool.query(query, [share_id]);
-    res.json(rows);
+    const {rows} = await pool.query (query, [share_id]);
+    res.json (rows);
   } catch (err) {
-    console.error("GRAPH FILTER ERROR:", err);
-    res.status(500).json({ message: "Failed to fetch graph data" });
+    console.error ('GRAPH FILTER ERROR:', err);
+    res.status (500).json ({message: 'Failed to fetch graph data'});
   }
 };
 /* ===========================
@@ -394,15 +371,15 @@ export const getSharePriceGraph = async (req, res) => {
 =========================== */
 export const getOverallMarketGraph = async (req, res) => {
   try {
-    const { view = "daily" } = req.query;
+    const {view = 'daily'} = req.query;
 
-    let graphQuery = "";
+    let graphQuery = '';
 
     // =============================
     // GRAPH QUERY
     // =============================
 
-    if (view === "daily") {
+    if (view === 'daily') {
       graphQuery = `
         SELECT 
           price_date,
@@ -413,7 +390,7 @@ export const getOverallMarketGraph = async (req, res) => {
       `;
     }
 
-    if (view === "weekly") {
+    if (view === 'weekly') {
       graphQuery = `
         SELECT 
           DATE_TRUNC('week', price_date)::date AS price_date,
@@ -424,7 +401,7 @@ export const getOverallMarketGraph = async (req, res) => {
       `;
     }
 
-    if (view === "monthly") {
+    if (view === 'monthly') {
       graphQuery = `
         SELECT 
           DATE_TRUNC('month', price_date)::date AS price_date,
@@ -435,7 +412,7 @@ export const getOverallMarketGraph = async (req, res) => {
       `;
     }
 
-    const graphResult = await pool.query(graphQuery);
+    const graphResult = await pool.query (graphQuery);
     const graphData = graphResult.rows;
 
     // =============================
@@ -446,19 +423,19 @@ export const getOverallMarketGraph = async (req, res) => {
     const totalInvestorsQuery = `
       SELECT COUNT(*) FROM tbl_registeredusers WHERE role = 'CUSTOMER'
     `;
-    const totalInvestors = await pool.query(totalInvestorsQuery);
+    const totalInvestors = await pool.query (totalInvestorsQuery);
 
     // Total Companies
     const totalCompaniesQuery = `
       SELECT COUNT(*) FROM shares
     `;
-    const totalCompanies = await pool.query(totalCompaniesQuery);
+    const totalCompanies = await pool.query (totalCompaniesQuery);
 
     // Total Shares Listed
     const totalSharesQuery = `
       SELECT COUNT(*) FROM shares
     `;
-    const totalShares = await pool.query(totalSharesQuery);
+    const totalShares = await pool.query (totalSharesQuery);
 
     // Total Market Cap (latest price * total quantity)
     // const marketCapQuery = `
@@ -471,7 +448,7 @@ export const getOverallMarketGraph = async (req, res) => {
     const activeOrdersQuery = `
       SELECT COUNT(*) FROM orders WHERE status = 'PENDING'
     `;
-    const activeOrders = await pool.query(activeOrdersQuery);
+    const activeOrders = await pool.query (activeOrdersQuery);
 
     // =============================
     // MARKET GAIN CALCULATION
@@ -483,39 +460,37 @@ export const getOverallMarketGraph = async (req, res) => {
       const first = graphData[0].market_price;
       const last = graphData[graphData.length - 1].market_price;
 
-      marketGainPercent = (((last - first) / first) * 100).toFixed(2);
+      marketGainPercent = ((last - first) / first * 100).toFixed (2);
     }
 
     // =============================
     // RESPONSE
     // =============================
 
-    res.json({
+    res.json ({
       success: true,
       summary: {
-        totalInvestors: Number(totalInvestors.rows[0].count),
-        totalCompanies: Number(totalCompanies.rows[0].count),
-        totalSharesListed: Number(totalShares.rows[0].count),
+        totalInvestors: Number (totalInvestors.rows[0].count),
+        totalCompanies: Number (totalCompanies.rows[0].count),
+        totalSharesListed: Number (totalShares.rows[0].count),
         // totalMarketCap: Number(marketCap.rows[0].market_cap || 0),
-        activeOrders: Number(activeOrders.rows[0].count),
-        marketGainPercent: Number(marketGainPercent)
+        activeOrders: Number (activeOrders.rows[0].count),
+        marketGainPercent: Number (marketGainPercent),
       },
-      graph: graphData
+      graph: graphData,
     });
-
   } catch (err) {
-    console.error("OVERALL GRAPH ERROR:", err);
-    res.status(500).json({ message: "Failed to fetch overall graph" });
+    console.error ('OVERALL GRAPH ERROR:', err);
+    res.status (500).json ({message: 'Failed to fetch overall graph'});
   }
 };
 
-
 export const getTopMoversPublic = async (req, res) => {
   try {
-    const { type = "gainers", limit = 5 } = req.query;
+    const {type = 'gainers', limit = 5} = req.query;
 
-    if (!["gainers", "losers"].includes(type)) {
-      return res.status(400).json({ message: "Invalid type" });
+    if (!['gainers', 'losers'].includes (type)) {
+      return res.status (400).json ({message: 'Invalid type'});
     }
 
     const query = `
@@ -550,20 +525,19 @@ export const getTopMoversPublic = async (req, res) => {
         ) AS percentage_change
       FROM latest_prices
       WHERE previous_price IS NOT NULL
-      ORDER BY percentage_change ${type === "losers" ? "ASC" : "DESC"}
+      ORDER BY percentage_change ${type === 'losers' ? 'ASC' : 'DESC'}
       LIMIT $1
     `;
 
-    const { rows } = await pool.query(query, [limit]);
+    const {rows} = await pool.query (query, [limit]);
 
-    res.json({
+    res.json ({
       success: true,
       type,
-      data: rows
+      data: rows,
     });
-
   } catch (err) {
-    console.error("PUBLIC TOP MOVERS ERROR:", err);
-    res.status(500).json({ message: "Failed to fetch top movers" });
+    console.error ('PUBLIC TOP MOVERS ERROR:', err);
+    res.status (500).json ({message: 'Failed to fetch top movers'});
   }
 };

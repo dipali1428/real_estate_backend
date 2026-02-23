@@ -1,4 +1,4 @@
-import pool from "../../../config/db.js";
+import pool from '../../../config/db.js';
 
 /* ===========================
    GET SHARES FOR USER PANEL
@@ -17,18 +17,18 @@ const getUserShares = async (req, res) => {
       ORDER BY updated_at DESC
     `;
 
-    const { rows } = await pool.query(query);
+    const {rows} = await pool.query (query);
 
-    res.status(200).json({
+    res.status (200).json ({
       success: true,
-      message: "Shares fetched successfully",
+      message: 'Shares fetched successfully',
       data: rows,
     });
   } catch (error) {
-    console.error("USER SHARES FETCH ERROR:", error);
-    res.status(500).json({
+    console.error ('USER SHARES FETCH ERROR:', error);
+    res.status (500).json ({
       success: false,
-      message: "Failed to fetch shares",
+      message: 'Failed to fetch shares',
     });
   }
 };
