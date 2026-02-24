@@ -82,4 +82,5 @@ router.get("/get-cibil-request", authenticateToken, requireAdmin, getCibilReques
 router.get("/get-all-detail-leads", authenticateToken, requireAdmin, getAllDetailLeads);
 
 router.get("/get-all-referral-leads", authenticateToken, requireAdmin, getAllReferralLeads);
+
 export default router;

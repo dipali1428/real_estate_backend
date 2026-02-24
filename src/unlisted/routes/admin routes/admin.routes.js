@@ -5,8 +5,8 @@ import { requireUnlistedAdmin } from "../../../middleware/roleMiddleware.js";
 // Dashboard
 import adminDashboard from "../../controllers/adminController/adminDashboard.controller.js";
 
-// Companies
-import { getAllCompanies,addCompany, updateCompany,deleteCompany,} from "../../controllers/adminController/adminCompany.controller.js";
+// // Companies
+// import { getAllCompanies,addCompany, updateCompany,deleteCompany,} from "../../controllers/adminController/adminCompany.controller.js";
 
 // Users
 import { getAllUsers,addUser, updateUser, deleteUser} from "../../controllers/adminController/adminUsers.controller.js";
@@ -28,10 +28,6 @@ import {getDematAccount} from "../../controllers/userController/demat.js"
 
 const router = express.Router();
 
-/* ==========
-   TEST
-=========================== */
-router.get("/test", (req, res) => res.send("Admin routes working ✅"));
 
 /* ===========================
    DASHBOARD
@@ -41,11 +37,11 @@ router.get( "/dashboard",authenticateToken,requireUnlistedAdmin,adminDashboard);
 /* ===========================
    COMPANIES
 =========================== */
-router.get("/companies",  getAllCompanies);
-router.post("/companies/add", authenticateToken, requireUnlistedAdmin, addCompany);
-router.put("/companies/update", authenticateToken, requireUnlistedAdmin, updateCompany);
-router.delete("/companies/delete", authenticateToken, requireUnlistedAdmin, deleteCompany);
-
+// router.get("/companies",  getAllCompanies);
+// router.post("/companies/add", authenticateToken, requireUnlistedAdmin, addCompany);
+// router.put("/companies/update", authenticateToken, requireUnlistedAdmin, updateCompany);
+// router.delete("/companies/delete", authenticateToken, requireUnlistedAdmin, deleteCompany);
+// these all are for future use api 
 /* ===========================
    USERS
 =========================== */

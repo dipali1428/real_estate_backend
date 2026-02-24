@@ -1,7 +1,7 @@
 import express from "express";
 import { getAllShares, getSharePriceGraph, getOverallMarketGraph, getTopMoversPublic } from "../../controllers/adminController/adminShares.controller.js";
 import { createEnquiry } from '../../controllers/adminController/enquiryController.js';
-import { getAllCompanies } from "../../controllers/adminController/adminCompany.controller.js";
+// import { getAllCompanies } from "../../controllers/adminController/adminCompany.controller.js";
 import {
   getCorporateActions,
   getCorporateActionsByShare,
@@ -10,11 +10,6 @@ import {
 
 const router = express.Router();
 
-// Public Shares Route
-// Test route
-router.get("/test", (req, res) => {
-  res.json({ message: "Public route working ✅" });
-});
 
 router.get("/shares", getAllShares);
 
@@ -24,7 +19,7 @@ router.get("/:share_id/graph", getSharePriceGraph);
 
 router.get("/graph", getOverallMarketGraph);
 
-router.get("/companies", getAllCompanies);
+// router.get("/companies", getAllCompanies);
 
 router.get("/top-movers", getTopMoversPublic);
 

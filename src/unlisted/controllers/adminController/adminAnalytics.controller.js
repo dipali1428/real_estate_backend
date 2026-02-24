@@ -118,6 +118,7 @@ export const exportSharesCSV = async (req, res) => {
     });
   }
 };
+
 export const exportTransactionsCSV = async (req, res) => {
   try {
     const result = await pool.query (`SELECT * FROM unlisted_transactions`);
