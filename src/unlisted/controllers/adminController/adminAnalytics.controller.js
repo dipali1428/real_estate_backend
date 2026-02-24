@@ -46,16 +46,32 @@ export const getSharesSummary = async (req, res) => {
 
 export const getHighInvestmentShares = async (req, res) => {
   try {
-    const result = await pool.query (`
-      SELECT s.id AS share_id, c.name AS company_name, s.price, s.quantity, s.min_investment
-      FROM unlisted_shares s
-      JOIN unlisted_companies c ON c.id = s.company_id
-      WHERE s.min_investment > 100000
+    const result = await pool.query(`
+      SELECT 
+        id AS share_id,
+        shares_name AS company_name,
+        price,
+        min_lot_size,
+        (price * min_lot_size) AS min_investment
+      FROM shares
+      WHERE (price * min_lot_size) > 100000
+      ORDER BY min_investment DESC
     `);
-    res.json (result.rows);
+
+    res.status(200).json({
+      success: true,
+      totalRecords: result.rows.length,
+      data: result.rows
+    });
+
   } catch (err) {
-    console.error (err);
-    res.status (500).json ({error: err.message});
+    console.error("HIGH INVESTMENT ERROR:", err);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch high investment shares",
+      error: err.message
+    });
   }
 };
 
@@ -139,106 +155,136 @@ export const exportTransactionsCSV = async (req, res) => {
 =========================== */
 export const filterShares = async (req, res) => {
   try {
-    const {minPrice, maxPrice, minLotSize, depository, status} = req.query;
+    const { minPrice, maxPrice, minLotSize, depository, status } = req.query;
 
     const conditions = [];
     const values = [];
     let idx = 1;
 
     if (minPrice) {
-      conditions.push (`price >= $${idx++}`);
-      values.push (minPrice);
+      conditions.push(`s.price >= $${idx++}`);
+      values.push(Number(minPrice));
     }
 
     if (maxPrice) {
-      conditions.push (`price <= $${idx++}`);
-      values.push (maxPrice);
+      conditions.push(`s.price <= $${idx++}`);
+      values.push(Number(maxPrice));
     }
 
     if (minLotSize) {
-      conditions.push (`min_lot_size >= $${idx++}`);
-      values.push (minLotSize);
+      conditions.push(`s.min_lot_size >= $${idx++}`);
+      values.push(Number(minLotSize));
     }
 
     if (depository) {
-      conditions.push (`depository_applicable = $${idx++}`);
-      values.push (depository);
+      conditions.push(`s.depository_applicable = $${idx++}`);
+      values.push(depository);
     }
 
     if (status) {
-      conditions.push (`status = $${idx++}`);
-      values.push (status);
+      conditions.push(`s.status = $${idx++}`);
+      values.push(status);
     }
 
     const query = `
       SELECT 
-        id,
-        shares_name,
-        price,
-        min_lot_size,
-        depository_applicable,
-        status,
-        created_at,
-        updated_at
-      FROM shares
-      ${conditions.length ? 'WHERE ' + conditions.join (' AND ') : ''}
-      ORDER BY created_at DESC
+        s.id,
+        s.shares_name,
+        s.price,
+        s.min_lot_size,
+        s.depository_applicable,
+        s.status,
+        s.created_at,
+        s.updated_at,
+
+        -- Transaction analytics
+        COUNT(t.id) AS total_transactions,
+        COALESCE(SUM(t.quantity), 0) AS total_traded_quantity,
+        COUNT(CASE WHEN t.status = 'PENDING' THEN 1 END) AS pending_transactions
+
+      FROM shares s
+      LEFT JOIN unlisted_transactions t ON s.id = t.share_id
+      ${conditions.length ? "WHERE " + conditions.join(" AND ") : ""}
+      GROUP BY s.id
+      ORDER BY s.created_at DESC
     `;
 
-    const {rows} = await pool.query (query, values);
+    const { rows } = await pool.query(query, values);
 
-    return res.status (200).json ({
+    return res.status(200).json({
       success: true,
       totalRecords: rows.length,
-      data: rows,
+      data: rows
     });
-  } catch (error) {
-    console.error ('Filter Shares Error:', error);
 
-    return res.status (500).json ({
+  } catch (error) {
+    console.error("Filter Shares Error:", error);
+
+    return res.status(500).json({
       success: false,
-      message: 'Failed to filter shares',
-      error: error.message,
+      message: "Failed to filter shares",
+      error: error.message
     });
   }
 };
 
 export const filterTransactions = async (req, res) => {
   try {
-    const {status, startDate, endDate} = req.query;
+    const { status, startDate, endDate } = req.query;
+
     const conditions = [];
     const values = [];
     let idx = 1;
 
     if (status) {
-      conditions.push (`t.status = $${idx++}`);
-      values.push (status);
+      conditions.push(`t.status = $${idx++}`);
+      values.push(status);
     }
+
     if (startDate) {
-      conditions.push (`t.createdat >= $${idx++}`);
-      values.push (startDate);
+      conditions.push(`t.createdAt >= $${idx++}`);
+      values.push(startDate);
     }
+
     if (endDate) {
-      conditions.push (`t.createdat <= $${idx++}`);
-      values.push (endDate);
+      conditions.push(`t.createdAt <= $${idx++}`);
+      values.push(endDate);
     }
 
     const query = `
-      SELECT t.id AS txn_id, u.name AS user_name, c.name AS company_name, t.type AS transaction_type,
-             t.quantity, s.price, (t.quantity * s.price) AS total_amount, t.status, t.createdat
+      SELECT 
+        t.id AS txn_id,
+        u.name AS user_name,
+        s.shares_name AS asset_name,
+        t.type AS transaction_type,
+        t.quantity,
+        s.price,
+        (t.quantity * s.price) AS total_amount,
+        t.status,
+        t.createdAt AS timestamp
       FROM unlisted_transactions t
-      LEFT JOIN unlisted_users u ON u.id = t.user_id
-      LEFT JOIN unlisted_shares s ON s.id = t.share_id
-      LEFT JOIN unlisted_companies c ON c.id = s.company_id
-      ${conditions.length ? 'WHERE ' + conditions.join (' AND ') : ''}
-      ORDER BY t.createdat DESC
+      LEFT JOIN tbl_registeredusers u ON u.id = t.user_id
+      LEFT JOIN shares s ON s.id = t.share_id
+      ${conditions.length ? "WHERE " + conditions.join(" AND ") : ""}
+      ORDER BY t.createdAt DESC
     `;
 
-    const result = await pool.query (query, values);
-    res.json (result.rows);
+    const result = await pool.query(query, values);
+
+    return res.status(200).json({
+      success: true,
+      totalRecords: result.rows.length,
+      data: result.rows
+    });
+
   } catch (err) {
-    console.error (err);
-    res.status (500).json ({error: err.message});
+    console.error("FILTER TRANSACTIONS ERROR:", err);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to filter transactions",
+      error: err.message
+    });
   }
 };
 /* ===========================
@@ -253,7 +299,7 @@ export const getBuySellTrends = async (req, res) => {
         t.type AS transaction_type,
         SUM(t.quantity * s.price) AS total_amount
       FROM unlisted_transactions t
-      JOIN unlisted_shares s ON s.id = t.share_id
+      JOIN shares s ON s.id = t.share_id
       GROUP BY DATE(t.createdat), t.type
       ORDER BY DATE(t.createdat) ASC
     `);
