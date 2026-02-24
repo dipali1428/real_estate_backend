@@ -371,15 +371,14 @@ export const getSharePriceGraph = async (req, res) => {
 =========================== */
 export const getOverallMarketGraph = async (req, res) => {
   try {
-    const {view = 'daily'} = req.query;
+    const { view = "daily" } = req.query;
 
-    let graphQuery = '';
+    let graphQuery = "";
 
     // =============================
     // GRAPH QUERY
     // =============================
-
-    if (view === 'daily') {
+    if (view === "daily") {
       graphQuery = `
         SELECT 
           price_date,
@@ -390,7 +389,7 @@ export const getOverallMarketGraph = async (req, res) => {
       `;
     }
 
-    if (view === 'weekly') {
+    if (view === "weekly") {
       graphQuery = `
         SELECT 
           DATE_TRUNC('week', price_date)::date AS price_date,
@@ -401,7 +400,7 @@ export const getOverallMarketGraph = async (req, res) => {
       `;
     }
 
-    if (view === 'monthly') {
+    if (view === "monthly") {
       graphQuery = `
         SELECT 
           DATE_TRUNC('month', price_date)::date AS price_date,
@@ -412,7 +411,7 @@ export const getOverallMarketGraph = async (req, res) => {
       `;
     }
 
-    const graphResult = await pool.query (graphQuery);
+    const graphResult = await pool.query(graphQuery);
     const graphData = graphResult.rows;
 
     // =============================
@@ -421,67 +420,71 @@ export const getOverallMarketGraph = async (req, res) => {
 
     // Total Investors
     const totalInvestorsQuery = `
-      SELECT COUNT(*) FROM tbl_registeredusers WHERE role = 'CUSTOMER'
+      SELECT COUNT(*) 
+      FROM tbl_registeredusers 
+      WHERE role = 'CUSTOMER'
     `;
-    const totalInvestors = await pool.query (totalInvestorsQuery);
+    const totalInvestors = await pool.query(totalInvestorsQuery);
 
-    // Total Companies
+    // Total Companies (same as shares count in your DB)
     const totalCompaniesQuery = `
       SELECT COUNT(*) FROM shares
     `;
-    const totalCompanies = await pool.query (totalCompaniesQuery);
+    const totalCompanies = await pool.query(totalCompaniesQuery);
 
-    // Total Shares Listed
+    // Total Shares Listed (same as shares count)
     const totalSharesQuery = `
       SELECT COUNT(*) FROM shares
     `;
-    const totalShares = await pool.query (totalSharesQuery);
+    const totalShares = await pool.query(totalSharesQuery);
 
-    // Total Market Cap (latest price * total quantity)
-    // const marketCapQuery = `
-    //   SELECT ROUND(SUM(s.total_quantity * s.current_price), 2) AS market_cap
-    //   FROM shares s
-    // `;
-    // const marketCap = await pool.query(marketCapQuery);
-
-    // Active Orders
-    const activeOrdersQuery = `
-      SELECT COUNT(*) FROM orders WHERE status = 'PENDING'
+    // ✅ Active Orders replaced with Pending Transactions
+    const pendingTransactionsQuery = `
+      SELECT COUNT(*) 
+      FROM unlisted_transactions 
+      WHERE status = 'PENDING'
     `;
-    const activeOrders = await pool.query (activeOrdersQuery);
+    const pendingTransactions = await pool.query(pendingTransactionsQuery);
 
     // =============================
     // MARKET GAIN CALCULATION
     // =============================
-
     let marketGainPercent = 0;
 
     if (graphData.length > 1) {
-      const first = graphData[0].market_price;
-      const last = graphData[graphData.length - 1].market_price;
+      const first = Number(graphData[0].market_price);
+      const last = Number(graphData[graphData.length - 1].market_price);
 
-      marketGainPercent = ((last - first) / first * 100).toFixed (2);
+      if (first > 0) {
+        marketGainPercent = Number((((last - first) / first) * 100).toFixed(2));
+      }
     }
 
     // =============================
     // RESPONSE
     // =============================
-
-    res.json ({
+    return res.status(200).json({
       success: true,
       summary: {
-        totalInvestors: Number (totalInvestors.rows[0].count),
-        totalCompanies: Number (totalCompanies.rows[0].count),
-        totalSharesListed: Number (totalShares.rows[0].count),
-        // totalMarketCap: Number(marketCap.rows[0].market_cap || 0),
-        activeOrders: Number (activeOrders.rows[0].count),
-        marketGainPercent: Number (marketGainPercent),
+        totalInvestors: Number(totalInvestors.rows[0].count),
+        totalCompanies: Number(totalCompanies.rows[0].count),
+        totalSharesListed: Number(totalShares.rows[0].count),
+
+        // renamed field (recommended)
+        pendingTransactions: Number(pendingTransactions.rows[0].count),
+
+        marketGainPercent
       },
-      graph: graphData,
+      graph: graphData
     });
+
   } catch (err) {
-    console.error ('OVERALL GRAPH ERROR:', err);
-    res.status (500).json ({message: 'Failed to fetch overall graph'});
+    console.error("OVERALL GRAPH ERROR:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch overall graph",
+      error: err.message
+    });
   }
 };
 

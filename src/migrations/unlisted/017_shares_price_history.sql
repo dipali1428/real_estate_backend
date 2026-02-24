@@ -1,0 +1,22 @@
+CREATE TABLE IF NOT EXISTS share_price_history (
+    id SERIAL PRIMARY KEY,
+
+    share_id INT NOT NULL
+        REFERENCES shares(id)
+        ON DELETE CASCADE,
+
+    price NUMERIC(18,2) NOT NULL CHECK (price >= 0),
+
+    price_date DATE NOT NULL,
+
+    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW(),
+
+    CONSTRAINT unique_share_price_date
+        UNIQUE (share_id, price_date)
+);
+
+CREATE INDEX idx_share_price_history_share_id
+ON share_price_history(share_id);
+
+CREATE INDEX idx_share_price_history_price_date
+ON share_price_history(price_date);

@@ -20,8 +20,8 @@ const app = express();
 app.use(
   cors({
     origin: [
-      // 'http://localhost:3000',
-      // 'http://192.168.1.69:3000',
+      'http://localhost:3000',
+      'http://192.168.1.69:3000',
       'https://www.infinityarthvishva.com',
       'https://infinityarthvishva.com',
     ],
