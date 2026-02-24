@@ -33,7 +33,7 @@ const router = express.Router();
 router.get("/profile", authenticateToken, requireDsa, getProfile);
 router.put("/profile", authenticateToken, requireDsa, updateProfile);
 router.put("/profile/image", authenticateToken, requireDsaAndCustomer, uploadProfileImageMiddleware, updateProfileImage);
-router.post("/refresh-token", authenticateToken, refreshToken);
+router.get("/refresh-token", authenticateToken, refreshToken);
 
 // ✅ Get & Create Referral Lead
 router.post("/create-referral-lead", authenticateToken, requireDsa, createReferralLead);

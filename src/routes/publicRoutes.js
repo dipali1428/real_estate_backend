@@ -1,5 +1,8 @@
 import express from "express";
-import { createCustomerDetailLead, getMarketIndices, searchMutualFunds, getFundDetails, submitCareerApplication } from "../controllers/publicController.js";
+import {
+    createCustomerDetailLead, getMarketIndices, searchMutualFunds, getFundDetails, submitCareerApplication, sendMobileOtp,
+    verifyMobileOtp,
+} from "../controllers/publicController.js";
 
 const router = express.Router();
 
@@ -14,5 +17,8 @@ router.get('/indices', getMarketIndices);
 router.get('/search', searchMutualFunds);
 router.get('/:schemeCode', getFundDetails);
 
+// Verify Mobile OTP 
+router.post("/send-mobile-otp", sendMobileOtp);
+router.post("/verify-mobile-otp", verifyMobileOtp);
 
 export default router;

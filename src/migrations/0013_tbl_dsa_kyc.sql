@@ -16,5 +16,11 @@ CREATE TABLE
     profile_image_key TEXT,
     profile_image_url TEXT,
     aadhaar_kyc_data JSONB,
-    gst_kyc_data JSONB
+    gst_kyc_data JSONB,
+    phone_number VARCHAR(12),
+    phone_verified BOOLEAN DEFAULT FALSE
   );
+
+ALTER TABLE tbl_dsa_kyc
+ADD COLUMN phone_number VARCHAR(12),
+ADD COLUMN phone_verified BOOLEAN DEFAULT FALSE;

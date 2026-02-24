@@ -6,7 +6,7 @@ import {
 
 import { searchFunds, getFundDetailsByCode } from "../services/mfService.js";
 import { fetchMarketIndices } from "../services/marketService.js";
-
+const otpStore = new Map();
 
 export const createCustomerDetailLead = async (req, res) => {
   try {
@@ -163,7 +163,7 @@ export const createCustomerDetailLead = async (req, res) => {
   }
 };
 
-// Market Indices
+// MARKET INDICES
 export const getMarketIndices = async (req, res) => {
   try {
     const data = await fetchMarketIndices();
@@ -176,7 +176,7 @@ export const getMarketIndices = async (req, res) => {
   }
 };
 
-// Search Mutual Funds
+// SEARCH MUTUAL FUNDS
 export const searchMutualFunds = async (req, res) => {
   const { query } = req.query;
 
@@ -197,7 +197,7 @@ export const searchMutualFunds = async (req, res) => {
   }
 };
 
-// Fund Details
+// GET FUND 
 export const getFundDetails = async (req, res) => {
   const { schemeCode } = req.params;
 
@@ -212,7 +212,7 @@ export const getFundDetails = async (req, res) => {
   }
 };
 
-// Career Application
+// CARRER APPLICATION
 export const submitCareerApplication = async (req, res) => {
   try {
     const {
@@ -275,5 +275,128 @@ export const submitCareerApplication = async (req, res) => {
       success: false,
       message: "Internal Server Error"
     });
+  }
+};
+
+// SEND MOBILE OTP (Only for mobile verification purpose) Not Using
+export const sendMobileOtp = async (req, res) => {
+  try {
+    const { mobile } = req.body;
+
+    if (!mobile) return res.status(400).json({ message: "Mobile is required" });
+
+    if (!/^[6-9]\d{9}$/.test(mobile))
+      return res.status(400).json({ message: "Invalid mobile number" });
+
+    // Send OTP via UDO
+    const response = await axios.post(
+      process.env.UDO_VERIFY_URL,
+      {
+        configId: process.env.UDO_CONFIG_ID,
+        to: `91${mobile}`,
+      },
+      {
+        headers: {
+          apikey: process.env.UDO_API_KEY,
+          "Content-Type": "application/json",
+        },
+      },
+    );
+
+    const { verifyId } = response.data;
+
+    // Store OTP session for 2 minutes
+    otpStore.set(mobile, {
+      verifyId,
+      expiresAt: Date.now() + 2 * 60 * 1000,
+      purpose: "cibil_verification",
+    });
+
+    return res.status(200).json({
+      message: "Mobile OTP sent successfully",
+    });
+  } catch (err) {
+    console.error("sendMobileOtp error:", err);
+    return res.status(500).json({ message: "Failed to send mobile OTP" });
+  }
+};
+
+// VERIFY MOBILE OTP (Only for mobile verification purpose) Not Using
+export const verifyMobileOtp = async (req, res) => {
+  try {
+    // const userId = req.user.id;
+    const { mobile, otp } = req.body;
+
+    if (!mobile || !otp)
+      return res.status(400).json({ message: "Mobile and OTP are required" });
+
+    const record = otpStore.get(mobile);
+
+    if (
+      !record ||
+      record.purpose !== "cibil_verification" ||
+      Date.now() > record.expiresAt
+    ) {
+      otpStore.delete(mobile);
+      return res.status(400).json({ message: "OTP expired or invalid" });
+    }
+
+    let response;
+
+    try {
+      response = await axios.post(
+        process.env.UDO_VALIDATE_URL,
+        {
+          verifyId: record.verifyId,
+          otp,
+        },
+        {
+          headers: {
+            apikey: process.env.UDO_API_KEY,
+            "Content-Type": "application/json",
+          },
+        },
+      );
+    } catch (err) {
+      if (err.response?.status === 401) {
+        return res.status(400).json({ message: "Incorrect or expired OTP" });
+      }
+      throw err;
+    }
+
+    // if (response.data?.status === "success") {
+    //   // 1️⃣ Update mobile in registered users
+    //   await pool.query(
+    //     `UPDATE tbl_registeredusers
+    //  SET mobile = $1, updated_at = CURRENT_TIMESTAMP
+    //  WHERE id = $2`,
+    //     [mobile, userId],
+    //   );
+
+    //   // 2️⃣ Update phone verification in KYC table
+    //   await pool.query(
+    //     `UPDATE tbl_dsa_kyc
+    //  SET phone_number = $1,
+    //      phone_verified = TRUE,
+    //      updated_at = CURRENT_TIMESTAMP
+    //  WHERE user_id = $2`,
+    //     [mobile, userId],
+    //   );
+    // }
+
+    if (response.data?.error) {
+      return res.status(400).json({ message: "Invalid OTP" });
+    }
+
+    // OTP valid → remove from store
+    otpStore.delete(mobile);
+
+    return res.status(200).json({
+      message: "Mobile verified successfully",
+      verified: true,
+    });
+  } catch (err) {
+    console.error("verifyMobileOtp error:", err);
+    return res.status(500).json({ message: "Mobile OTP verification failed" });
   }
 };

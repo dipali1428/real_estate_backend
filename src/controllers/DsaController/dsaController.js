@@ -21,7 +21,7 @@ export const getProfile = async (req, res) => {
       return res.status(400).json({ message: "User ID missing in token." });
 
     const query = `
-      SELECT id, adv_id, name, email, mobile, pan, pan_verified, state, city, head, category, date_joined
+      SELECT id, adv_id, name, email, mobile, pan, pan_verified, state, city, head, category, date_joined , entity_type
       FROM tbl_registeredusers
       WHERE id = $1
       LIMIT 1;
@@ -84,7 +84,7 @@ export const updateProfileImage = async (req, res) => {
 export const updateProfile = async (req, res) => {
   try {
     const userId = req.user?.id;
-    const { email, mobile, head, category, password } = req.body;
+    const { email, head, category, password } = req.body;
 
     if (!userId) {
       return res.status(401).json({ message: "Unauthorized. User not found." });
@@ -110,17 +110,6 @@ export const updateProfile = async (req, res) => {
         return res.status(400).json({ message: "Email already registered." });
     }
 
-    if (mobile) {
-      const mobileCheck = await pool.query(
-        "SELECT id FROM tbl_registeredusers WHERE mobile = $1 AND id != $2",
-        [mobile, userId],
-      );
-      if (mobileCheck.rows.length > 0)
-        return res
-          .status(400)
-          .json({ message: "Mobile number already registered." });
-    }
-
     // 🧩 Prepare update fields
     const updates = [];
     const values = [];
@@ -130,10 +119,7 @@ export const updateProfile = async (req, res) => {
       updates.push(`email = $${idx++}`);
       values.push(email);
     }
-    if (mobile) {
-      updates.push(`mobile = $${idx++}`);
-      values.push(mobile);
-    }
+
     if (head) {
       updates.push(`head = $${idx++}`);
       values.push(head);
@@ -891,6 +877,7 @@ export const refreshToken = async (req, res) => {
     return res.status(200).json({
       message: "Token refreshed successfully.",
       token: newToken,
+      version: "1.0.0",
     });
   } catch (err) {
     console.error("Refresh Token Error:", err.message);
