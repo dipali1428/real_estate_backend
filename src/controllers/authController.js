@@ -283,6 +283,12 @@ export const registerPartner = async (req, res) => {
 
     const user = rows[0];
 
+    await pool.query(
+      `INSERT INTO tbl_dsa_kyc (user_id, phone_number, phone_verified)
+      VALUES ($1, $2, TRUE)`,
+      [user.id, mobile],
+    );
+
     // ✅ Send welcome email via Resend
     try {
       await resend.emails.send({
