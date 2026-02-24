@@ -20,9 +20,8 @@ import { getAllShares, addShare, updateShare, deleteShare, uploadSharesWithHisto
 // User Portfolio
 import { getUserPortfolio } from "../../controllers/adminController/adminUserPortfolio.controller.js";
 
-
-
 import { createEnquiry, getAllEnquiries } from '../../controllers/adminController/enquiryController.js';
+
 import {getDematAccount} from "../../controllers/userController/demat.js"
 
 
@@ -79,6 +78,7 @@ router.get("/shares/:share_id/graph", getSharePriceGraph);
    USER PORTFOLIO
 =========================== */
 router.get("/user/portfolio", authenticateToken, requireUnlistedAdmin, getUserPortfolio);
+
 router.get(
   "/user/demat/:userId",
   authenticateToken,
@@ -87,6 +87,7 @@ router.get(
 );
 
 router.post('/enquiries', createEnquiry);
+
 router.get("/enquiries", requireUnlistedAdmin, getAllEnquiries);
 
 /* ===========================
@@ -100,3 +101,4 @@ router.post("/logout", authenticateToken, requireUnlistedAdmin, (req, res) => {
 });
 
 export default router;
+ 
