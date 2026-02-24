@@ -13,3 +13,6 @@ ALTER COLUMN shares_name TYPE CITEXT;
 
 ALTER TABLE shares
 ADD CONSTRAINT unique_share_name UNIQUE (shares_name);
+
+ALTER TABLE shares
+ADD COLUMN is_active BOOLEAN DEFAULT true;
