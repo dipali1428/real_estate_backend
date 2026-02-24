@@ -4,6 +4,33 @@ export const requireAdmin = (req, res, next) => {
   }
   next();
 };
+export const requireUnlistedAdmin = (req, res, next) => {
+  if (!req.user) {
+    return res.status(401).json({ message: "Unauthorized" });
+  }
+
+  if (req.user.role !== "UNLISTEDADMIN") {
+    return res
+      .status(403)
+      .json({ message: "Access denied. Unlisted Admin only." });
+  }
+
+  next();
+};
+export const requireUnlistedUser = (req, res, next) => {
+  if (!req.user) {
+    return res.status(401).json({ message: "Unauthorized" });
+  }
+
+  if (req.user.role !== "CUSTOMER") {
+    return res
+      .status(403)
+      .json({ message: "Access denied. Unlisted User only." });
+  }
+
+  next();
+};
+
 
 export const requireAdminAndHR = (req, res, next) => {
   if (req.user.role !== "ADMIN" && req.user.role !== "HR") {

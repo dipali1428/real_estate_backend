@@ -25,4 +25,5 @@ router.post("/login/otp/verify", verifyLoginOtp);
 router.post("/verify", verifyUser);
 router.post("/update-password", updatePassword);
 
+
 export default router;

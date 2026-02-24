@@ -30,7 +30,7 @@ import {
 const router = express.Router();
 
 // ✅ Get & Edit profile
-router.get("/profile", authenticateToken, requireDsa, getProfile);
+router.get("/profile", authenticateToken, requireDsaAndCustomer,requireDsa, getProfile);
 router.put("/profile", authenticateToken, requireDsa, updateProfile);
 router.put("/profile/image", authenticateToken, requireDsaAndCustomer, uploadProfileImageMiddleware, updateProfileImage);
 router.get("/refresh-token", authenticateToken, refreshToken);
@@ -50,7 +50,7 @@ router.get("/detail-lead-documents/:documentId/signed-url", authenticateToken, g
 router.post("/support/ticket", authenticateToken, requireDsa, createSupportTicket);
 router.get("/support/my-tickets", authenticateToken, requireDsa, getMyTickets);
 
-router.get("/all-client-detail", authenticateToken, requireDsa, getClientDetails)
+router.get("/all-client-detail", authenticateToken, requireDsa, getClientDetails);
 
 // Get assigned RM for DSA
 router.get("/get-assigned-rm", authenticateToken, requireDsa, getAssignedRMForDSA);
