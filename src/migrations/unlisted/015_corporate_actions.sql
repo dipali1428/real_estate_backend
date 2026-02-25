@@ -1,21 +1,15 @@
 CREATE TABLE tbl_corporate_actions (
     id SERIAL PRIMARY KEY,
-
-    share_id INTEGER REFERENCES shares(id) ON DELETE CASCADE,
-
+    share_id INTEGER REFERENCES tbl_shares(id) ON DELETE CASCADE,
     title TEXT NOT NULL,
     description TEXT,
-
     type VARCHAR(50) NOT NULL CHECK (
         type IN ('ARTICLE', 'PRESS', 'REPORT', 'BONUS', 'SPLIT', 'DIVIDEND')
     ),
-
-    source VARCHAR(255),          -- e.g. NewsAPI, Moneycontrol
-    source_url TEXT,              -- original article link
-
-    action_date DATE,             -- for real corporate actions
-    record_date DATE,             -- optional (for dividend/bonus)
-
+    source VARCHAR(255),          
+    source_url TEXT,
+    action_date DATE,
+    record_date DATE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );

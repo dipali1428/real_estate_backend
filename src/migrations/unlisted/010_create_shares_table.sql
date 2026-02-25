@@ -8,6 +8,8 @@ CREATE TABLE tbl_shares (
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW()
 );
+CREATE EXTENSION IF NOT EXISTS citext;
+
 ALTER TABLE tbl_shares
 ALTER COLUMN shares_name TYPE CITEXT;
 

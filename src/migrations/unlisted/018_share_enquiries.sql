@@ -1,16 +1,11 @@
-
 CREATE TABLE IF NOT EXISTS tbl_share_enquiries (
     id SERIAL PRIMARY KEY,
-    company_id INT NOT NULL
-        REFERENCES tbl_shares(id)
-        ON DELETE CASCADE,
-
+    company_id INT NOT NULL REFERENCES tbl_shares(id) ON DELETE CASCADE,
     enquiry_type VARCHAR(10) NOT NULL,
     full_name VARCHAR(150) NOT NULL,
     email VARCHAR(255) NOT NULL,
     phone VARCHAR(20) NOT NULL,
     quantity INT NOT NULL DEFAULT 5000,
-
     created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW()
 );
 
