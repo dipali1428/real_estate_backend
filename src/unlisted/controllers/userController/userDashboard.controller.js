@@ -10,7 +10,7 @@ const userDashboard = async (req, res) => {
         t.quantity,
         s.price
       FROM tbl_unlisted_transactions t
-      LEFT JOIN shares s ON t.share_id = s.id
+      LEFT JOIN tbl_shares s ON t.share_id = s.id
       WHERE t.user_id = $1
     `;
 
