@@ -1,9 +1,7 @@
 import pool from '../../../config/db.js';
 import {Parser} from 'json2csv';
 
-/* ===========================
-   SHARES SUMMARY
-=========================== */
+//  SHARES SUMMARY
 export const getSharesSummary = async (req, res) => {
   try {
     const sharesResult = await pool.query (`
@@ -40,10 +38,7 @@ export const getSharesSummary = async (req, res) => {
   }
 };
 
-/* ===========================
-   ALERTS
-=========================== */
-
+//  ALERTS
 export const getHighInvestmentShares = async (req, res) => {
   try {
     const result = await pool.query(`
@@ -75,10 +70,7 @@ export const getHighInvestmentShares = async (req, res) => {
   }
 };
 
-/* ===========================
-   CSV EXPORT
-=========================== */
-
+//  CSV EXPORT
 export const exportSharesCSV = async (req, res) => {
   try {
     const query = `
@@ -150,9 +142,7 @@ export const exportTransactionsCSV = async (req, res) => {
   }
 };
 
-/* ===========================
-   FILTER / SEARCH
-=========================== */
+//  FILTER / SEARCH
 export const filterShares = async (req, res) => {
   try {
     const { minPrice, maxPrice, minLotSize, depository, status } = req.query;
@@ -287,10 +277,8 @@ export const filterTransactions = async (req, res) => {
     });
   }
 };
-/* ===========================
-   BUY / SELL TRENDS
-   For charts in frontend
-=========================== */
+
+  //  BUY / SELL TRENDS For charts in frontend
 export const getBuySellTrends = async (req, res) => {
   try {
     const result = await pool.query (`
