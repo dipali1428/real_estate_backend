@@ -5,8 +5,8 @@ const adminDashboard = async (req, res) => {
     const query = `
       SELECT
         (SELECT COUNT(*) FROM tbl_registeredusers WHERE role='CUSTOMER') AS total_users,
-        (SELECT COUNT(*) FROM shares) AS total_companies,
-        (SELECT COUNT(*) FROM unlisted_transactions) AS total_transactions,
+        (SELECT COUNT(*) FROM tbl_shares) AS total_companies,
+        (SELECT COUNT(*) FROM tbl_unlisted_transactions) AS total_transactions,
        COALESCE((SELECT SUM(price * min_lot_size) FROM shares), 0) AS total_invested
 
     `;

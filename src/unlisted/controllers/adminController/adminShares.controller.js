@@ -32,7 +32,7 @@ const uploadFile = multer ({
 export const getAllShares = async (req, res) => {
   try {
     const {rows} = await pool.query (
-      'SELECT * FROM shares ORDER BY updated_at DESC'
+      'SELECT * FROM tbl_shares ORDER BY updated_at DESC'
     );
     res.json (rows);
   } catch (err) {
@@ -62,7 +62,7 @@ export const addShare = async (req, res) => {
 
     const result = await pool.query (
       `
-      INSERT INTO shares
+      INSERT INTO tbl_shares
         (shares_name, logo_url, price, depository_applicable, min_lot_size, created_at, updated_at)
       VALUES ($1,$2,$3,$4,$5,NOW(),NOW())
       ON CONFLICT (shares_name)
@@ -177,7 +177,7 @@ export const deleteShare = async (req, res) => {
     const {id} = req.params;
 
     const result = await pool.query (
-      'DELETE FROM shares WHERE id = $1 RETURNING id',
+      'DELETE FROM tbl_shares WHERE id = $1 RETURNING id',
       [id]
     );
 
@@ -243,7 +243,7 @@ export const uploadSharesWithHistory = async (req, res) => {
         let shareId;
 
         const existing = await client.query (
-          `SELECT id FROM shares
+          `SELECT id FROM tbl_shares
            WHERE LOWER(TRIM(shares_name)) = LOWER(TRIM($1))`,
           [shares_name]
         );
@@ -252,7 +252,7 @@ export const uploadSharesWithHistory = async (req, res) => {
           shareId = existing.rows[0].id;
 
           await client.query (
-            `UPDATE shares
+            `UPDATE tbl_shares
              SET price = $1,
                  logo_url = COALESCE($2, logo_url),
                  min_lot_size = COALESCE($3, min_lot_size),
@@ -264,7 +264,7 @@ export const uploadSharesWithHistory = async (req, res) => {
           );
         } else {
           const insert = await client.query (
-            `INSERT INTO shares
+            `INSERT INTO tbl_shares
               (shares_name, logo_url, price, depository_applicable, min_lot_size, is_active, created_at, updated_at)
              VALUES ($1,$2,$3,$4,$5,true,NOW(),NOW())
              RETURNING id`,
@@ -275,7 +275,7 @@ export const uploadSharesWithHistory = async (req, res) => {
         }
 
         await client.query (
-          `INSERT INTO share_price_history (share_id, price, price_date)
+          `INSERT INTO tbl_share_price_history (share_id, price, price_date)
            VALUES ($1, $2, CURRENT_DATE)
            ON CONFLICT (share_id, price_date)
            DO UPDATE SET price = EXCLUDED.price`,
@@ -289,7 +289,7 @@ export const uploadSharesWithHistory = async (req, res) => {
 
       if (excelShareNames.length > 0) {
         await client.query (
-          `UPDATE shares
+          `UPDATE tbl_shares
            SET is_active = false
            WHERE LOWER(TRIM(shares_name)) NOT IN (${excelShareNames
                                                     .map ((_, i) => `$${i + 1}`)
@@ -329,7 +329,7 @@ export const getSharePriceGraph = async (req, res) => {
     if (view === 'daily') {
       query = `
         SELECT price_date, price
-        FROM share_price_history
+        FROM tbl_share_price_history
         WHERE share_id = $1
         ORDER BY price_date ASC
       `;
@@ -340,7 +340,7 @@ export const getSharePriceGraph = async (req, res) => {
         SELECT
           DATE_TRUNC('week', price_date)::date AS price_date,
           ROUND(AVG(price), 2) AS price
-        FROM share_price_history
+        FROM tbl_share_price_history
         WHERE share_id = $1
         GROUP BY 1
         ORDER BY 1 ASC
@@ -352,7 +352,7 @@ export const getSharePriceGraph = async (req, res) => {
         SELECT
           DATE_TRUNC('month', price_date)::date AS price_date,
           ROUND(AVG(price), 2) AS price
-        FROM share_price_history
+        FROM tbl_share_price_history
         WHERE share_id = $1
         GROUP BY 1
         ORDER BY 1 ASC
@@ -383,7 +383,7 @@ export const getOverallMarketGraph = async (req, res) => {
         SELECT 
           price_date,
           ROUND(AVG(price), 2) AS market_price
-        FROM share_price_history
+        FROM tbl_share_price_history
         GROUP BY price_date
         ORDER BY price_date ASC
       `;
@@ -394,7 +394,7 @@ export const getOverallMarketGraph = async (req, res) => {
         SELECT 
           DATE_TRUNC('week', price_date)::date AS price_date,
           ROUND(AVG(price), 2) AS market_price
-        FROM share_price_history
+        FROM tbl_share_price_history
         GROUP BY 1
         ORDER BY 1 ASC
       `;
@@ -405,7 +405,7 @@ export const getOverallMarketGraph = async (req, res) => {
         SELECT 
           DATE_TRUNC('month', price_date)::date AS price_date,
           ROUND(AVG(price), 2) AS market_price
-        FROM share_price_history
+        FROM tbl_share_price_history
         GROUP BY 1
         ORDER BY 1 ASC
       `;
@@ -428,20 +428,20 @@ export const getOverallMarketGraph = async (req, res) => {
 
     // Total Companies (same as shares count in your DB)
     const totalCompaniesQuery = `
-      SELECT COUNT(*) FROM shares
+      SELECT COUNT(*) FROM tbl_shares
     `;
     const totalCompanies = await pool.query(totalCompaniesQuery);
 
     // Total Shares Listed (same as shares count)
     const totalSharesQuery = `
-      SELECT COUNT(*) FROM shares
+      SELECT COUNT(*) FROM tbl_shares
     `;
     const totalShares = await pool.query(totalSharesQuery);
 
     // ✅ Active Orders replaced with Pending Transactions
     const pendingTransactionsQuery = `
       SELECT COUNT(*) 
-      FROM unlisted_transactions 
+      FROM  tbl_unlisted_transactions 
       WHERE status = 'PENDING'
     `;
     const pendingTransactions = await pool.query(pendingTransactionsQuery);
@@ -504,8 +504,8 @@ export const getTopMoversPublic = async (req, res) => {
           h.price,
           h.price_date,
           ROW_NUMBER() OVER (PARTITION BY s.id ORDER BY h.price_date DESC) AS rn
-        FROM shares s
-        JOIN share_price_history h ON s.id = h.share_id
+        FROM tbl_shares s
+        JOIN tbl_share_price_history h ON s.id = h.share_id
       ),
       latest_prices AS (
         SELECT 

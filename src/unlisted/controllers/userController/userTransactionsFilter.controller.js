@@ -14,8 +14,8 @@ const filterTransactions = async (req, res) => {
         (t.quantity * s.price) AS total_value,
         t.status,
         t.createdat
-      FROM unlisted_transactions t
-      JOIN shares s ON t.share_id = s.id
+      FROM tbl_unlisted_transactions t
+      JOIN tbl_shares s ON t.share_id = s.id
       WHERE t.user_id = $1
     `;
 

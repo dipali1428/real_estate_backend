@@ -13,7 +13,7 @@ const getUserShares = async (req, res) => {
         price,
         min_lot_size,
         depository_applicable
-      FROM shares
+      FROM tbl_shares
       ORDER BY updated_at DESC
     `;
 

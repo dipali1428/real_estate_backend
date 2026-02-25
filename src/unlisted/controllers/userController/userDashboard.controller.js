@@ -9,7 +9,7 @@ const userDashboard = async (req, res) => {
         t.id AS transaction_id,
         t.quantity,
         s.price
-      FROM unlisted_transactions t
+      FROM tbl_unlisted_transactions t
       LEFT JOIN shares s ON t.share_id = s.id
       WHERE t.user_id = $1
     `;
@@ -22,8 +22,8 @@ const userDashboard = async (req, res) => {
         COALESCE(SUM(t.quantity * s.price), 0) AS total_invested,
         COUNT(t.id) AS total_transactions,
         COUNT(CASE WHEN t.status = 'PENDING' THEN 1 END) AS pending_transactions
-      FROM unlisted_transactions t
-      JOIN shares s ON t.share_id = s.id
+      FROM tbl_unlisted_transactions t
+      JOIN tbl_shares s ON t.share_id = s.id
       WHERE t.user_id = $1
     `;
 

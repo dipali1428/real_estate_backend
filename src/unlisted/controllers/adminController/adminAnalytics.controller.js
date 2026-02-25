@@ -12,12 +12,12 @@ export const getSharesSummary = async (req, res) => {
         COALESCE(SUM(price * min_lot_size), 0) AS total_min_investment,
         COALESCE(MAX(price), 0) AS highest_price,
         COALESCE(MIN(price), 0) AS lowest_price
-      FROM shares
+      FROM tbl_shares
     `);
 
     const companiesResult = await pool.query (`
       SELECT COUNT(*) AS total_companies 
-      FROM shares
+      FROM tbl_shares
     `);
 
     const shareData = sharesResult.rows[0];
@@ -94,7 +94,7 @@ export const exportSharesCSV = async (req, res) => {
         status,
         created_at,
         updated_at
-      FROM shares
+      FROM tbl_shares
       ORDER BY id ASC
     `;
 
@@ -137,7 +137,7 @@ export const exportSharesCSV = async (req, res) => {
 
 export const exportTransactionsCSV = async (req, res) => {
   try {
-    const result = await pool.query (`SELECT * FROM unlisted_transactions`);
+    const result = await pool.query (`SELECT * FROM tbl_unlisted_transactions`);
     const parser = new Parser ();
     const csv = parser.parse (result.rows);
 
@@ -202,8 +202,8 @@ export const filterShares = async (req, res) => {
         COALESCE(SUM(t.quantity), 0) AS total_traded_quantity,
         COUNT(CASE WHEN t.status = 'PENDING' THEN 1 END) AS pending_transactions
 
-      FROM shares s
-      LEFT JOIN unlisted_transactions t ON s.id = t.share_id
+      FROM tbl_shares s
+      LEFT JOIN  tbl_unlisted_transactions t ON s.id = t.share_id
       ${conditions.length ? "WHERE " + conditions.join(" AND ") : ""}
       GROUP BY s.id
       ORDER BY s.created_at DESC
@@ -262,9 +262,9 @@ export const filterTransactions = async (req, res) => {
         (t.quantity * s.price) AS total_amount,
         t.status,
         t.createdAt AS timestamp
-      FROM unlisted_transactions t
+      FROM tbl_unlisted_transactions t
       LEFT JOIN tbl_registeredusers u ON u.id = t.user_id
-      LEFT JOIN shares s ON s.id = t.share_id
+      LEFT JOIN tbl_shares s ON s.id = t.share_id
       ${conditions.length ? "WHERE " + conditions.join(" AND ") : ""}
       ORDER BY t.createdAt DESC
     `;
@@ -298,8 +298,8 @@ export const getBuySellTrends = async (req, res) => {
         DATE(t.createdat) AS date,
         t.type AS transaction_type,
         SUM(t.quantity * s.price) AS total_amount
-      FROM unlisted_transactions t
-      JOIN shares s ON s.id = t.share_id
+      FROM  tbl_unlisted_transactions t
+      JOIN tbl_shares s ON s.id = t.share_id
       GROUP BY DATE(t.createdat), t.type
       ORDER BY DATE(t.createdat) ASC
     `);
@@ -330,7 +330,7 @@ export const getSharePriceTrends = async (req, res) => {
     const result = await pool.query (`
       SELECT DATE(updated_at) AS date,
              AVG(price) AS avg_price
-      FROM shares
+      FROM tbl_shares
       GROUP BY DATE(updated_at)
       ORDER BY DATE(updated_at) ASC
     `);

@@ -10,7 +10,7 @@ export const getUserPortfolio = async (req, res) => {
         min_lot_size,
         depository_applicable,
         (price * COALESCE(min_lot_size, 0)) AS total_value
-      FROM shares
+      FROM tbl_shares
       WHERE is_active = true
       ORDER BY shares_name ASC
     `;
