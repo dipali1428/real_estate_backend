@@ -53,7 +53,7 @@ export const getHighInvestmentShares = async (req, res) => {
         price,
         min_lot_size,
         (price * min_lot_size) AS min_investment
-      FROM shares
+      FROM tbl_shares
       WHERE (price * min_lot_size) > 100000
       ORDER BY min_investment DESC
     `);
