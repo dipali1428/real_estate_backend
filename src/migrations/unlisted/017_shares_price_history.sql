@@ -1,8 +1,8 @@
-CREATE TABLE IF NOT EXISTS share_price_history (
+CREATE TABLE IF NOT EXISTS tbl_share_price_history (
     id SERIAL PRIMARY KEY,
 
     share_id INT NOT NULL
-        REFERENCES shares(id)
+        REFERENCES tbl_shares(id)
         ON DELETE CASCADE,
 
     price NUMERIC(18,2) NOT NULL CHECK (price >= 0),
@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS share_price_history (
 );
 
 CREATE INDEX idx_share_price_history_share_id
-ON share_price_history(share_id);
+ON tbl_share_price_history (share_id);
 
 CREATE INDEX idx_share_price_history_price_date
-ON share_price_history(price_date);
+ON tbl_share_price_history(price_date);

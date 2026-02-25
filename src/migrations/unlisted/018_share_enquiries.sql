@@ -1,8 +1,8 @@
 
-CREATE TABLE IF NOT EXISTS share_enquiries (
+CREATE TABLE IF NOT EXISTS tbl_share_enquiries (
     id SERIAL PRIMARY KEY,
     company_id INT NOT NULL
-        REFERENCES shares(id)
+        REFERENCES tbl_shares(id)
         ON DELETE CASCADE,
 
     enquiry_type VARCHAR(10) NOT NULL,
@@ -16,11 +16,11 @@ CREATE TABLE IF NOT EXISTS share_enquiries (
 
 -- Indexes (optional but recommended)
 CREATE INDEX IF NOT EXISTS idx_share_enquiries_company_id
-ON share_enquiries(company_id);
+ON tbl_share_enquiries(company_id);
 
 CREATE INDEX IF NOT EXISTS idx_share_enquiries_created_at
-ON share_enquiries(created_at);
+ON tbl_share_enquiries(created_at);
 
 CREATE INDEX IF NOT EXISTS idx_share_enquiries_enquiry_type
-ON share_enquiries(enquiry_type);
+ON tbl_share_enquiries(enquiry_type);
 

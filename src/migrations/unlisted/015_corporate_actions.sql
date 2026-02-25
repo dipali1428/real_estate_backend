@@ -1,4 +1,4 @@
-CREATE TABLE corporate_actions (
+CREATE TABLE tbl_corporate_actions (
     id SERIAL PRIMARY KEY,
 
     share_id INTEGER REFERENCES shares(id) ON DELETE CASCADE,
@@ -21,11 +21,11 @@ CREATE TABLE corporate_actions (
 );
 
 
-ALTER TABLE corporate_actions
+ALTER TABLE tbl_corporate_actions
 ADD CONSTRAINT unique_title UNIQUE (title);
 
-CREATE INDEX idx_corporate_share ON corporate_actions(share_id);
+CREATE INDEX idx_corporate_share ON tbl_corporate_actions(share_id);
 
-CREATE INDEX idx_corporate_type ON corporate_actions(type);
+CREATE INDEX idx_corporate_type ON tbl_corporate_actions(type);
 
-CREATE INDEX idx_corporate_created_at ON corporate_actions(created_at DESC);
+CREATE INDEX idx_corporate_created_at ON tbl_corporate_actions(created_at DESC);

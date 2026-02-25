@@ -1,4 +1,4 @@
-CREATE TABLE shares (
+CREATE TABLE tbl_shares (
     id SERIAL PRIMARY KEY,
     shares_name VARCHAR(255) NOT NULL UNIQUE,      
     logo_url VARCHAR(500),                         
@@ -8,11 +8,11 @@ CREATE TABLE shares (
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW()
 );
-ALTER TABLE shares
+ALTER TABLE tbl_shares
 ALTER COLUMN shares_name TYPE CITEXT;
 
-ALTER TABLE shares
+ALTER TABLE tbl_shares
 ADD CONSTRAINT unique_share_name UNIQUE (shares_name);
 
-ALTER TABLE shares
+ALTER TABLE tbl_shares
 ADD COLUMN is_active BOOLEAN DEFAULT true;

@@ -1,4 +1,4 @@
-CREATE TABLE IF NOT EXISTS unlisted_transactions (
+CREATE TABLE IF NOT EXISTS tbl_unlisted_transactions (
     id SERIAL PRIMARY KEY,
     user_id INT REFERENCES tbl_registeredusers(id) ON DELETE CASCADE,
     share_id INT REFERENCES shares(id) ON DELETE CASCADE,

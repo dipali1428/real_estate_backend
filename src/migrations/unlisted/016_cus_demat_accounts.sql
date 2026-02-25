@@ -1,4 +1,4 @@
-CREATE TABLE cus_demat_accounts (
+CREATE TABLE tbl_cus_demat_accounts (
     id SERIAL PRIMARY KEY,
     user_id INTEGER UNIQUE 
         REFERENCES tbl_registeredusers(id) 
@@ -17,5 +17,5 @@ CREATE TABLE cus_demat_accounts (
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW()
 );
-ALTER TABLE cus_demat_accounts 
+ALTER TABLE tbl_cus_demat_accounts  
 ADD CONSTRAINT unique_demat UNIQUE (dp_id, client_id);
