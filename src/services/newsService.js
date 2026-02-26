@@ -81,7 +81,7 @@ export const fetchAndStoreNews = async () => {
 export const startNewsCron = () => {
   fetchAndStoreNews();
 
-  cron.schedule("0 9 * * *", () => {
+  cron.schedule("0 8 * * *", () => {
     fetchAndStoreNews();
   });
 };

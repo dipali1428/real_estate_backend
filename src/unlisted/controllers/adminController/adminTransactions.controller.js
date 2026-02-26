@@ -16,9 +16,9 @@ export const getAllTransactions = async (req, res) => {
         (t.quantity * s.price) AS total_amount,
         t.status,
         t.createdat AS timestamp
-      FROM unlisted_transactions t
+      FROM  tbl_unlisted_transactions t
       LEFT JOIN tbl_registeredusers u ON u.id = t.user_id
-      LEFT JOIN shares s ON s.id = t.share_id
+      LEFT JOIN tbl_shares s ON s.id = t.share_id
       ORDER BY t.createdat DESC
     `);
 
@@ -44,10 +44,10 @@ export const getPendingTransactions = async (req, res) => {
         s.price,
         (t.quantity * s.price) AS total_amount,
         t.status,
-        t.createdat AS timestamp
+        t.created tbl_unlisted_transactionsat AS timestamp
       FROM unlisted_transactions t
       LEFT JOIN tbl_registeredusers u ON u.id = t.user_id
-      LEFT JOIN shares s ON s.id = t.share_id
+      LEFT JOIN tbl_shares s ON s.id = t.share_id
       WHERE t.status = 'PENDING'
       ORDER BY t.createdat DESC
     `);
@@ -117,7 +117,7 @@ export const addTransaction = async (req, res) => {
        INSERT TRANSACTION
     =========================== */
     const {rows} = await pool.query (
-      `INSERT INTO unlisted_transactions
+      `INSERT INTO  tbl_unlisted_transactions
        (user_id, share_id, quantity, type, status, createdat, updatedat)
        VALUES ($1, $2, $3, $4, 'PENDING', NOW(), NOW())
        RETURNING *`,
@@ -155,7 +155,7 @@ export const approveTransaction = async (req, res) => {
     }
 
     const {rows} = await pool.query (
-      `UPDATE unlisted_transactions
+      `UPDATE tbl_unlisted_transactions
        SET status = 'APPROVED', updatedat = NOW()
        WHERE id = $1
        RETURNING *`,
@@ -185,7 +185,7 @@ export const rejectTransaction = async (req, res) => {
     }
 
     const {rows} = await pool.query (
-      `UPDATE unlisted_transactions
+      `UPDATE tbl_unlisted_transactions
        SET status = 'REJECTED', updatedat = NOW()
        WHERE id = $1
        RETURNING *`,

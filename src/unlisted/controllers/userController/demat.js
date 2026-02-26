@@ -32,7 +32,7 @@ export const addDematAccount = async (req, res) => {
 
     // Check if user already added demat
     const existingUserDemat = await client.query(
-      "SELECT id FROM cus_demat_accounts WHERE user_id = $1",
+      "SELECT id FROM tbl_cus_demat_accounts WHERE user_id = $1",
       [userId]
     );
 
@@ -46,7 +46,7 @@ export const addDematAccount = async (req, res) => {
 
     // Optional: Prevent duplicate DP + Client combination globally
     const duplicateAccount = await client.query(
-      `SELECT id FROM cus_demat_accounts 
+      `SELECT id FROM tbl_cus_demat_accounts 
        WHERE dp_id = $1 AND client_id = $2`,
       [dp_id, client_id]
     );
@@ -60,7 +60,7 @@ export const addDematAccount = async (req, res) => {
     }
 
     await client.query(
-      `INSERT INTO cus_demat_accounts
+      `INSERT INTO tbl_cus_demat_accounts
        (user_id, dp_id, client_id, depository, demat_name, created_at)
        VALUES ($1,$2,$3,$4,$5,NOW())`,
       [userId, dp_id, client_id, depository, demat_name]
@@ -99,7 +99,7 @@ export const getDematAccount = async (req, res) => {
         depository,
         demat_name,
         created_at
-      FROM cus_demat_accounts
+      FROM tbl_cus_demat_accounts
       WHERE user_id = $1
     `;
 

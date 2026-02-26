@@ -20,7 +20,7 @@ export const createEnquiry = async (req, res) => {
 
   try {
     const query = `
-      INSERT INTO share_enquiries (company_id, enquiry_type, full_name, email, phone, quantity)
+      INSERT INTO tbl_share_enquiries (company_id, enquiry_type, full_name, email, phone, quantity)
       VALUES ($1, $2, $3, $4, $5, $6)
       RETURNING *;
     `;
@@ -59,7 +59,7 @@ export const getAllEnquiries = async (req, res) => {
         phone,
         quantity,
         created_at
-      FROM share_enquiries
+      FROM tbl_share_enquiries
       ORDER BY created_at DESC;
     `;
 

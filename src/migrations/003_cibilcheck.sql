@@ -10,3 +10,9 @@ CREATE TABLE IF NOT EXISTS tbl_cibil_requests (
     status VARCHAR(50) DEFAULT 'PENDING',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+ALTER TABLE tbl_cibil_requests
+ADD COLUMN gender VARCHAR(10) NOT NULL;
+
+ALTER TABLE tbl_cibil_requests
+ADD CONSTRAINT unique_pan UNIQUE (pan);

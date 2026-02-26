@@ -21,8 +21,8 @@ const userPortfolio = async (req, res) => {
         WHEN t.type = 'SELL' THEN -t.quantity * s.price
       END
     ) AS invested_value
-  FROM unlisted_transactions t
-  JOIN shares s ON t.share_id = s.id
+  FROM tbl_unlisted_transactions t
+  JOIN tbl_shares s ON t.share_id = s.id
   WHERE t.user_id = $1 AND t.status = 'APPROVED'
   GROUP BY s.id, s.shares_name, s.price
   HAVING SUM(

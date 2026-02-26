@@ -10,7 +10,7 @@ const cleanShareName = (name) =>
 export const fetchAndStoreNews = async () => {
   try {
     const sharesResult = await pool.query(
-      "SELECT id, shares_name FROM shares"
+      "SELECT id, shares_name FROM tbl_shares"
     );
     const shares = sharesResult.rows;
 
@@ -30,7 +30,7 @@ export const fetchAndStoreNews = async () => {
 
       for (let item of feed.items.slice(0, 5)) {
         await pool.query(
-          `INSERT INTO corporate_actions
+          `INSERT INTO tbl_corporate_actions
           (share_id, title, description, type, source, source_url, action_date)
           VALUES ($1,$2,$3,$4,$5,$6,$7)
           ON CONFLICT (title) DO NOTHING`,
