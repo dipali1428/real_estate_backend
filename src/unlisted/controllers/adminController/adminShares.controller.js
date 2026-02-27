@@ -128,7 +128,7 @@ export const updateShare = async (req, res) => {
 
     const result = await pool.query(
       `
-      UPDATE shares SET
+      UPDATE tbl_shares SET
         shares_name = COALESCE($1, shares_name),
         logo_url = COALESCE($2, logo_url),
         price = COALESCE($3, price),
