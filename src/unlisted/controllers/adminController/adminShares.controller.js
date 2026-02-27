@@ -198,32 +198,38 @@ export const deleteShare = async (req, res) => {
 export const uploadSharesWithHistory = async (req, res) => {
   uploadFile(req, res, async err => {
     if (err) return res.status(400).json({ message: err.message });
-    if (!req.file)
-      return res.status(400).json({ message: 'Excel file is required' });
+    if (!req.file) return res.status(400).json({ message: "Excel file is required" });
+
+    // mode=history  => Price Date mandatory (backfill)
+    // mode=daily    => Price Date optional (defaults to today)
+    // applySoftDelete=true only when uploading full/master list
+    const { mode = "history", applySoftDelete = "false" } = req.query;
+    const doSoftDelete = applySoftDelete === "true";
 
     const client = await pool.connect();
 
     try {
-      await client.query('BEGIN');
+      await client.query("BEGIN");
 
       const workbook = xlsx.readFile(req.file.path);
       const sheet = workbook.Sheets[workbook.SheetNames[0]];
-      const rows = xlsx.utils.sheet_to_json(sheet);
+      const rows = xlsx.utils.sheet_to_json(sheet, { raw: true });
 
       let processed = 0;
       let skipped = 0;
 
+      // Soft delete ke liye share list collect karenge (only when applySoftDelete=true)
       const excelShareNames = [];
 
       for (const rawRow of rows) {
-        const shares_name = (rawRow['Shares Name'] || '')
+        const shares_name = (rawRow["Shares Name"] || "")
           .toString()
-          .replace(/\s+/g, ' ')
+          .replace(/\s+/g, " ")
           .trim()
           .toUpperCase();
 
         const price = parseFloat(
-          (rawRow['Price'] || '').toString().replace(/[^0-9.]/g, '')
+          (rawRow["Price"] || "").toString().replace(/[^0-9.]/g, "")
         );
 
         if (!shares_name || isNaN(price) || price <= 0) {
@@ -231,15 +237,47 @@ export const uploadSharesWithHistory = async (req, res) => {
           continue;
         }
 
-        // Store normalized lowercase name for later comparison
-        excelShareNames.push(shares_name.toLowerCase().trim());
+        if (doSoftDelete) {
+          excelShareNames.push(shares_name.toLowerCase().trim());
+        }
 
-        const logo_url = rawRow['Logo URL'] || null;
-        const min_lot_size = rawRow['Minimum Lot Size'] != null
-          ? Number(rawRow['Minimum Lot Size'])
-          : null;
-        const depository_applicable = rawRow['Depository Applicable'] || null;
+        const logo_url = rawRow["Logo URL"] || null;
+        const min_lot_size =
+          rawRow["Minimum Lot Size"] != null ? Number(rawRow["Minimum Lot Size"]) : null;
+        const depository_applicable = rawRow["Depository Applicable"] || null;
 
+        // ✅ Robust Excel Date parse (serial / Date / string)
+        let price_date;
+        const excelDate = rawRow["Price Date"];
+
+        if (excelDate !== null && excelDate !== undefined && excelDate !== "") {
+          // Excel serial
+          if (typeof excelDate === "number") {
+            const jsDate = new Date(Math.round((excelDate - 25569) * 86400 * 1000));
+            if (!isNaN(jsDate)) price_date = jsDate.toISOString().split("T")[0];
+          }
+          // Already a Date
+          else if (excelDate instanceof Date) {
+            if (!isNaN(excelDate)) price_date = excelDate.toISOString().split("T")[0];
+          }
+          // String date
+          else {
+            const parsed = new Date(excelDate);
+            if (!isNaN(parsed)) price_date = parsed.toISOString().split("T")[0];
+          }
+        }
+
+        // mode behavior
+        if (!price_date) {
+          if (mode === "daily") {
+            price_date = new Date().toISOString().split("T")[0];
+          } else {
+            skipped++;
+            continue; // history mode => skip invalid date rows
+          }
+        }
+
+        // ✅ Upsert share in tbl_shares
         let shareId;
 
         const existing = await client.query(
@@ -270,54 +308,57 @@ export const uploadSharesWithHistory = async (req, res) => {
              RETURNING id`,
             [shares_name, logo_url, price, depository_applicable, min_lot_size]
           );
-
           shareId = insert.rows[0].id;
         }
 
+        // ✅ Upsert into history (share_id + price_date unique)
         await client.query(
           `INSERT INTO tbl_share_price_history (share_id, price, price_date)
-           VALUES ($1, $2, CURRENT_DATE)
+           VALUES ($1, $2, $3)
            ON CONFLICT (share_id, price_date)
            DO UPDATE SET price = EXCLUDED.price`,
-          [shareId, price]
+          [shareId, price, price_date]
         );
 
         processed++;
       }
 
-      // 🔥 SOFT DELETE LOGIC (IMPORTANT PART)
+      // ✅ Soft delete only when explicitly enabled (master upload)
+      if (doSoftDelete) {
+        if (excelShareNames.length === 0) {
+          throw new Error("Excel file contains no valid share rows for soft delete.");
+        }
 
-      if (excelShareNames.length > 0) {
         await client.query(
           `UPDATE tbl_shares
            SET is_active = false
            WHERE LOWER(TRIM(shares_name)) NOT IN (${excelShareNames
-            .map((_, i) => `$${i + 1}`)
-            .join(',')})`,
+             .map((_, i) => `$${i + 1}`)
+             .join(",")})`,
           excelShareNames
         );
       }
 
-      await client.query('COMMIT');
+      await client.query("COMMIT");
       fs.unlinkSync(req.file.path);
 
-      res.json({
-        message: 'Excel processed successfully',
+      return res.json({
+        success: true,
+        message: "Excel processed successfully",
+        mode,
+        applySoftDelete: doSoftDelete,
         rowsProcessed: processed,
         rowsSkipped: skipped,
       });
     } catch (error) {
-      await client.query('ROLLBACK');
-      console.error('UPLOAD EXCEL ERROR:', error.message);
-      console.error(error.stack);
-      res.status(500).json({ message: 'Failed to process Excel file' });
-
+      await client.query("ROLLBACK");
+      console.error("UPLOAD EXCEL ERROR:", error);
+      return res.status(500).json({ success: false, message: "Failed to process Excel file", error: error.message });
     } finally {
       client.release();
     }
   });
 };
-
 /* ===========================
    GRAPH API
 =========================== */
@@ -334,42 +375,27 @@ export const getSharePriceGraph = async (req, res) => {
 
     if (view === 'daily') {
       query = `
-        SELECT price_date, price
+        SELECT price_date,
+               price AS market_price
         FROM tbl_share_price_history
         WHERE share_id = $1
+        AND price_date >= CURRENT_DATE - INTERVAL '1 year'
         ORDER BY price_date ASC
       `;
-    } else if (view === 'weekly') {
-      query = `
-        SELECT
-          DATE_TRUNC('week', price_date)::date AS price_date,
-          ROUND(AVG(price), 2) AS price
-        FROM tbl_share_price_history
-        WHERE share_id = $1
-        GROUP BY 1
-        ORDER BY 1 ASC
-      `;
-    } else if (view === 'monthly') {
-      query = `
-        SELECT
-          DATE_TRUNC('month', price_date)::date AS price_date,
-          ROUND(AVG(price), 2) AS price
-        FROM tbl_share_price_history
-        WHERE share_id = $1
-        GROUP BY 1
-        ORDER BY 1 ASC
-      `;
-    } else {
-      return res.status(400).json({ message: 'Invalid view type' });
     }
 
     const { rows } = await pool.query(query, [shareId]);
 
-    res.json(rows);
+    const formatted = rows.map(r => ({
+      price_date: r.price_date,
+      market_price: Number(r.market_price)
+    }));
+
+    res.json({ success: true, graph: formatted });
 
   } catch (err) {
-    console.error('GRAPH FILTER ERROR:', err);
-    res.status(500).json({ message: 'Failed to fetch graph data' });
+    console.error(err);
+    res.status(500).json({ message: 'Graph fetch failed' });
   }
 };
 /* ===========================
@@ -378,119 +404,48 @@ export const getSharePriceGraph = async (req, res) => {
 export const getOverallMarketGraph = async (req, res) => {
   try {
     const { view = "daily" } = req.query;
-
     let graphQuery = "";
 
-    // =============================
-    // GRAPH QUERY
-    // =============================
     if (view === "daily") {
       graphQuery = `
-        SELECT 
-          price_date,
-          ROUND(AVG(price), 2) AS market_price
+        SELECT price_date, ROUND(AVG(price), 2) AS market_price
         FROM tbl_share_price_history
+        WHERE price_date >= CURRENT_DATE - INTERVAL '1 year'
         GROUP BY price_date
         ORDER BY price_date ASC
       `;
-    }
-
-    if (view === "weekly") {
+    } else if (view === "weekly") {
       graphQuery = `
-        SELECT 
-          DATE_TRUNC('week', price_date)::date AS price_date,
-          ROUND(AVG(price), 2) AS market_price
+        SELECT DATE_TRUNC('week', price_date)::date AS price_date,
+               ROUND(AVG(price), 2) AS market_price
         FROM tbl_share_price_history
+        WHERE price_date >= CURRENT_DATE - INTERVAL '1 year'
         GROUP BY 1
         ORDER BY 1 ASC
       `;
-    }
-
-    if (view === "monthly") {
+    } else if (view === "monthly") {
       graphQuery = `
-        SELECT 
-          DATE_TRUNC('month', price_date)::date AS price_date,
-          ROUND(AVG(price), 2) AS market_price
+        SELECT DATE_TRUNC('month', price_date)::date AS price_date,
+               ROUND(AVG(price), 2) AS market_price
         FROM tbl_share_price_history
+        WHERE price_date >= CURRENT_DATE - INTERVAL '1 year'
         GROUP BY 1
         ORDER BY 1 ASC
       `;
+    } else {
+      return res.status(400).json({ message: "Invalid view type" });
     }
 
     const graphResult = await pool.query(graphQuery);
-    const graphData = graphResult.rows;
+    const graphData = graphResult.rows.map(r => ({
+      price_date: r.price_date,
+      market_price: Number(r.market_price),
+    }));
 
-    // =============================
-    // SUMMARY CALCULATIONS
-    // =============================
-
-    // Total Investors
-    const totalInvestorsQuery = `
-      SELECT COUNT(*) 
-      FROM tbl_registeredusers 
-      WHERE role = 'CUSTOMER'
-    `;
-    const totalInvestors = await pool.query(totalInvestorsQuery);
-
-    // Total Companies (same as shares count in your DB)
-    const totalCompaniesQuery = `
-      SELECT COUNT(*) FROM tbl_shares
-    `;
-    const totalCompanies = await pool.query(totalCompaniesQuery);
-
-    // Total Shares Listed (same as shares count)
-    const totalSharesQuery = `
-      SELECT COUNT(*) FROM tbl_shares
-    `;
-    const totalShares = await pool.query(totalSharesQuery);
-
-    // ✅ Active Orders replaced with Pending Transactions
-    const pendingTransactionsQuery = `
-      SELECT COUNT(*) 
-      FROM  tbl_unlisted_transactions 
-      WHERE status = 'PENDING'
-    `;
-    const pendingTransactions = await pool.query(pendingTransactionsQuery);
-
-    // =============================
-    // MARKET GAIN CALCULATION
-    // =============================
-    let marketGainPercent = 0;
-
-    if (graphData.length > 1) {
-      const first = Number(graphData[0].market_price);
-      const last = Number(graphData[graphData.length - 1].market_price);
-
-      if (first > 0) {
-        marketGainPercent = Number((((last - first) / first) * 100).toFixed(2));
-      }
-    }
-
-    // =============================
-    // RESPONSE
-    // =============================
-    return res.status(200).json({
-      success: true,
-      summary: {
-        totalInvestors: Number(totalInvestors.rows[0].count),
-        totalCompanies: Number(totalCompanies.rows[0].count),
-        totalSharesListed: Number(totalShares.rows[0].count),
-
-        // renamed field (recommended)
-        pendingTransactions: Number(pendingTransactions.rows[0].count),
-
-        marketGainPercent
-      },
-      graph: graphData
-    });
-
+    return res.json({ success: true, graph: graphData });
   } catch (err) {
     console.error("OVERALL GRAPH ERROR:", err);
-    return res.status(500).json({
-      success: false,
-      message: "Failed to fetch overall graph",
-      error: err.message
-    });
+    return res.status(500).json({ success: false, message: "Failed to fetch overall graph" });
   }
 };
 

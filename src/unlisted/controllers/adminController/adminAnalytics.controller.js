@@ -81,8 +81,6 @@ export const exportSharesCSV = async (req, res) => {
         price,
         depository_applicable,
         min_lot_size,
-        clean_name,
-        is_active,
         status,
         created_at,
         updated_at
@@ -90,7 +88,7 @@ export const exportSharesCSV = async (req, res) => {
       ORDER BY id ASC
     `;
 
-    const {rows} = await pool.query (query);
+    const { rows } = await pool.query(query);
 
     const fields = [
       'id',
@@ -99,27 +97,26 @@ export const exportSharesCSV = async (req, res) => {
       'price',
       'depository_applicable',
       'min_lot_size',
-      'clean_name',
-      'is_active',
       'status',
       'created_at',
       'updated_at',
     ];
 
-    const parser = new Parser ({fields});
-    const csv = parser.parse (rows);
+    const parser = new Parser({ fields });
+    const csv = parser.parse(rows);
 
-    res.setHeader ('Content-Type', 'text/csv');
-    res.setHeader (
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader(
       'Content-Disposition',
       'attachment; filename=unlisted_shares.csv'
     );
 
-    return res.status (200).send (csv);
-  } catch (error) {
-    console.error ('Export Shares CSV Error:', error);
+    return res.status(200).send(csv);
 
-    return res.status (500).json ({
+  } catch (error) {
+    console.error('Export Shares CSV Error:', error);
+
+    return res.status(500).json({
       success: false,
       message: 'Failed to export shares CSV',
       error: error.message,

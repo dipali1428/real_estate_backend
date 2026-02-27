@@ -23,3 +23,6 @@ ALTER TABLE tbl_shares DROP COLUMN is_active;
 
 ALTER TABLE tbl_shares 
 ADD COLUMN status VARCHAR(20) DEFAULT 'ACTIVE';
+
+ALTER TABLE tbl_shares
+ADD COLUMN is_active BOOLEAN NOT NULL DEFAULT true; 
