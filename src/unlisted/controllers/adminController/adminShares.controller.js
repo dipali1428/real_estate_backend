@@ -200,9 +200,6 @@ export const uploadSharesWithHistory = async (req, res) => {
     if (err) return res.status(400).json({ message: err.message });
     if (!req.file) return res.status(400).json({ message: "Excel file is required" });
 
-    // mode=history  => Price Date mandatory (backfill)
-    // mode=daily    => Price Date optional (defaults to today)
-    // applySoftDelete=true only when uploading full/master list
     const { mode = "history", applySoftDelete = "false" } = req.query;
     const doSoftDelete = applySoftDelete === "true";
 
@@ -217,11 +214,10 @@ export const uploadSharesWithHistory = async (req, res) => {
 
       let processed = 0;
       let skipped = 0;
-
-      // Soft delete ke liye share list collect karenge (only when applySoftDelete=true)
       const excelShareNames = [];
 
       for (const rawRow of rows) {
+
         const shares_name = (rawRow["Shares Name"] || "")
           .toString()
           .replace(/\s+/g, " ")
@@ -246,48 +242,64 @@ export const uploadSharesWithHistory = async (req, res) => {
           rawRow["Minimum Lot Size"] != null ? Number(rawRow["Minimum Lot Size"]) : null;
         const depository_applicable = rawRow["Depository Applicable"] || null;
 
-        // ✅ Robust Excel Date parse (serial / Date / string)
+        // =========================
+        // DATE PARSING
+        // =========================
+
         let price_date;
         const excelDate = rawRow["Price Date"];
 
         if (excelDate !== null && excelDate !== undefined && excelDate !== "") {
-          // Excel serial
+
           if (typeof excelDate === "number") {
             const jsDate = new Date(Math.round((excelDate - 25569) * 86400 * 1000));
-            if (!isNaN(jsDate)) price_date = jsDate.toISOString().split("T")[0];
+            if (!isNaN(jsDate)) {
+              price_date = jsDate.toISOString().split("T")[0];
+            }
           }
-          // Already a Date
           else if (excelDate instanceof Date) {
-            if (!isNaN(excelDate)) price_date = excelDate.toISOString().split("T")[0];
+            if (!isNaN(excelDate)) {
+              price_date = excelDate.toISOString().split("T")[0];
+            }
           }
-          // String date
           else {
             const parsed = new Date(excelDate);
-            if (!isNaN(parsed)) price_date = parsed.toISOString().split("T")[0];
+            if (!isNaN(parsed)) {
+              price_date = parsed.toISOString().split("T")[0];
+            }
           }
         }
 
-        // mode behavior
         if (!price_date) {
           if (mode === "daily") {
             price_date = new Date().toISOString().split("T")[0];
           } else {
             skipped++;
-            continue; // history mode => skip invalid date rows
+            continue;
           }
         }
 
-        // ✅ Upsert share in tbl_shares
+        // =========================
+        // SHARE ID RESOLUTION
+        // =========================
+
         let shareId;
+        const shareIdFromExcel = rawRow["Share ID"];
 
-        const existing = await client.query(
-          `SELECT id FROM tbl_shares
-           WHERE LOWER(TRIM(shares_name)) = LOWER(TRIM($1))`,
-          [shares_name]
-        );
+        // 1️⃣ If Share ID provided → use directly
+        if (shareIdFromExcel && !isNaN(Number(shareIdFromExcel))) {
 
-        if (existing.rows.length > 0) {
-          shareId = existing.rows[0].id;
+          shareId = Number(shareIdFromExcel);
+
+          const check = await client.query(
+            `SELECT id FROM tbl_shares WHERE id = $1`,
+            [shareId]
+          );
+
+          if (check.rows.length === 0) {
+            skipped++;
+            continue;
+          }
 
           await client.query(
             `UPDATE tbl_shares
@@ -300,18 +312,27 @@ export const uploadSharesWithHistory = async (req, res) => {
              WHERE id = $5`,
             [price, logo_url, min_lot_size, depository_applicable, shareId]
           );
+
         } else {
-          const insert = await client.query(
-            `INSERT INTO tbl_shares
-              (shares_name, logo_url, price, depository_applicable, min_lot_size, is_active, created_at, updated_at)
-             VALUES ($1,$2,$3,$4,$5,true,NOW(),NOW())
-             RETURNING id`,
-            [shares_name, logo_url, price, depository_applicable, min_lot_size]
+          // 2️⃣ Fallback to name match
+          const existing = await client.query(
+            `SELECT id FROM tbl_shares
+             WHERE LOWER(TRIM(shares_name)) = LOWER(TRIM($1))`,
+            [shares_name]
           );
-          shareId = insert.rows[0].id;
+
+          if (existing.rows.length > 0) {
+            shareId = existing.rows[0].id;
+          } else {
+            skipped++;
+            continue;
+          }
         }
 
-        // ✅ Upsert into history (share_id + price_date unique)
+        // =========================
+        // INSERT INTO HISTORY
+        // =========================
+
         await client.query(
           `INSERT INTO tbl_share_price_history (share_id, price, price_date)
            VALUES ($1, $2, $3)
@@ -323,10 +344,14 @@ export const uploadSharesWithHistory = async (req, res) => {
         processed++;
       }
 
-      // ✅ Soft delete only when explicitly enabled (master upload)
+      // =========================
+      // SOFT DELETE (MASTER FILE ONLY)
+      // =========================
+
       if (doSoftDelete) {
+
         if (excelShareNames.length === 0) {
-          throw new Error("Excel file contains no valid share rows for soft delete.");
+          throw new Error("Excel file contains no valid share rows.");
         }
 
         await client.query(
@@ -350,10 +375,18 @@ export const uploadSharesWithHistory = async (req, res) => {
         rowsProcessed: processed,
         rowsSkipped: skipped,
       });
+
     } catch (error) {
+
       await client.query("ROLLBACK");
       console.error("UPLOAD EXCEL ERROR:", error);
-      return res.status(500).json({ success: false, message: "Failed to process Excel file", error: error.message });
+
+      return res.status(500).json({
+        success: false,
+        message: "Failed to process Excel file",
+        error: error.message
+      });
+
     } finally {
       client.release();
     }
@@ -365,37 +398,71 @@ export const uploadSharesWithHistory = async (req, res) => {
 export const getSharePriceGraph = async (req, res) => {
   try {
     const shareId = parseInt(req.params.share_id, 10);
-    const { view = 'daily' } = req.query;
+    const { view = "daily" } = req.query;
 
     if (isNaN(shareId)) {
-      return res.status(400).json({ message: 'Invalid share_id' });
+      return res.status(400).json({ success: false, message: "Invalid share_id" });
     }
 
-    let query = '';
+    let query = "";
 
-    if (view === 'daily') {
+    if (view === "daily") {
       query = `
-        SELECT price_date,
-               price AS market_price
+        SELECT 
+          price_date,
+          price AS market_price
         FROM tbl_share_price_history
         WHERE share_id = $1
-        AND price_date >= CURRENT_DATE - INTERVAL '1 year'
+          AND price_date >= CURRENT_DATE - INTERVAL '1 year'
         ORDER BY price_date ASC
       `;
+    } else if (view === "weekly") {
+      query = `
+        SELECT
+          DATE_TRUNC('week', price_date)::date AS price_date,
+          ROUND(AVG(price), 2) AS market_price
+        FROM tbl_share_price_history
+        WHERE share_id = $1
+          AND price_date >= CURRENT_DATE - INTERVAL '1 year'
+        GROUP BY 1
+        ORDER BY 1 ASC
+      `;
+    } else if (view === "monthly") {
+      query = `
+        SELECT
+          DATE_TRUNC('month', price_date)::date AS price_date,
+          ROUND(AVG(price), 2) AS market_price
+        FROM tbl_share_price_history
+        WHERE share_id = $1
+          AND price_date >= CURRENT_DATE - INTERVAL '1 year'
+        GROUP BY 1
+        ORDER BY 1 ASC
+      `;
+    } else {
+      return res.status(400).json({ success: false, message: "Invalid view type" });
     }
 
     const { rows } = await pool.query(query, [shareId]);
 
-    const formatted = rows.map(r => ({
+    const graph = rows.map(r => ({
       price_date: r.price_date,
-      market_price: Number(r.market_price)
+      market_price: Number(r.market_price),
     }));
 
-    res.json({ success: true, graph: formatted });
+    return res.status(200).json({
+      success: true,
+      share_id: shareId,
+      view,
+      graph,
+    });
 
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: 'Graph fetch failed' });
+    console.error("SHARE GRAPH ERROR:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Graph fetch failed",
+      error: err.message,
+    });
   }
 };
 /* ===========================
