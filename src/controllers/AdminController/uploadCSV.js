@@ -222,11 +222,24 @@ export const uploadDetailLeadsCSV = async (req, res) => {
         previous_rm_id,
         rm_assigned_at,
         rm_accepted_at,
-        rm_action_deadline
+        rm_action_deadline,
+        disbursement_amount,
+        gross_payout_amount,
+        gst_amount,
+        tds_amount,
+        net_payout_amount,
+        payout_date,
+        payout_id,
+        payment_mode,
+        transaction_reference_no,
+        invoice_number,
+        invoice_date,
+        policy_number
       )
       VALUES (
         $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
-        $11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23
+        $11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,
+        $24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35
       )
       ON CONFLICT (detail_lead_id)
       DO UPDATE SET
@@ -242,44 +255,84 @@ export const uploadDetailLeadsCSV = async (req, res) => {
         form_data = EXCLUDED.form_data,
         product_type = EXCLUDED.product_type,
         lead_status = EXCLUDED.lead_status,
-        rm_acceptance_status = EXCLUDED.rm_acceptance_status;
+        rm_acceptance_status = EXCLUDED.rm_acceptance_status,
+        disbursement_amount = EXCLUDED.disbursement_amount,
+        gross_payout_amount = EXCLUDED.gross_payout_amount,
+        gst_amount = EXCLUDED.gst_amount,
+        tds_amount = EXCLUDED.tds_amount,
+        net_payout_amount = EXCLUDED.net_payout_amount,
+        payout_date = EXCLUDED.payout_date,
+        payout_id = EXCLUDED.payout_id,
+        payment_mode = EXCLUDED.payment_mode,
+        transaction_reference_no = EXCLUDED.transaction_reference_no,
+        invoice_number = EXCLUDED.invoice_number,
+        invoice_date = EXCLUDED.invoice_date,
+        policy_number = EXCLUDED.policy_number;
     `;
 
     let insertedCount = 0;
 
+    const safeNumber = (value) => {
+      if (!value) return null;
+      const trimmed = value.toString().trim();
+      if (trimmed === "" || trimmed.toLowerCase() === "null") return null;
+      const num = Number(trimmed);
+      return isNaN(num) ? null : num;
+    };
+
+    const safeTimestamp = (value) => {
+      if (!value) return null;
+      const trimmed = value.toString().trim();
+      if (trimmed === "" || trimmed.toLowerCase() === "null") return null;
+      const date = new Date(trimmed);
+      return isNaN(date.getTime()) ? null : date;
+    };
+
+    const safeString = (value) => {
+      if (!value) return null;
+      const trimmed = value.toString().trim();
+      if (trimmed === "" || trimmed.toLowerCase() === "null") return null;
+      return trimmed;
+    };
+
     for (const row of records) {
+
       const values = [
-        row.id && row.id !== "null" ? Number(row.id) : null,
-        row.detail_lead_id,
-        row.dsa_id ? Number(row.dsa_id) : null,
-        row.rm_id ? Number(row.rm_id) : null,
-        row.assigned_rm_id ? Number(row.assigned_rm_id) : null,
-        row.department_head_id ? Number(row.department_head_id) : null,
-        row.department || null,
-        row.sub_category || null,
-        row.lead_name || null,
-        row.contact_number || null,
-        row.email || null,
-        row.status || "INCOMING_LEAD",
+        safeNumber(row.id),
+        safeString(row.detail_lead_id),
+        safeNumber(row.dsa_id),
+        safeNumber(row.rm_id),
+        safeNumber(row.assigned_rm_id),
+        safeNumber(row.department_head_id),
+        safeString(row.department),
+        safeString(row.sub_category),
+        safeString(row.lead_name),
+        safeString(row.contact_number),
+        safeString(row.email),
+        safeString(row.status) || "INCOMING_LEAD",
         row.is_self_login === "true",
         row.form_data ? JSON.parse(row.form_data) : {},
-        row.product_type || null,
-        row.created_at && row.created_at !== "null"
-          ? row.created_at
-          : new Date(),
-        row.lead_status || "NEW",
-        row.rm_acceptance_status || "PENDING",
-        row.first_assigned_rm_id ? Number(row.first_assigned_rm_id) : null,
-        row.previous_rm_id ? Number(row.previous_rm_id) : null,
-        row.rm_assigned_at && row.rm_assigned_at !== "null"
-          ? row.rm_assigned_at
-          : null,
-        row.rm_accepted_at && row.rm_accepted_at !== "null"
-          ? row.rm_accepted_at
-          : null,
-        row.rm_action_deadline && row.rm_action_deadline !== "null"
-          ? row.rm_action_deadline
-          : null,
+        safeString(row.product_type),
+        safeTimestamp(row.created_at) || new Date(),
+        safeString(row.lead_status) || "NEW",
+        safeString(row.rm_acceptance_status) || "PENDING",
+        safeNumber(row.first_assigned_rm_id),
+        safeNumber(row.previous_rm_id),
+        safeTimestamp(row.rm_assigned_at),
+        safeTimestamp(row.rm_accepted_at),
+        safeTimestamp(row.rm_action_deadline),
+        safeNumber(row.disbursement_amount),
+        safeNumber(row.gross_payout_amount),
+        safeNumber(row.gst_amount),
+        safeNumber(row.tds_amount),
+        safeNumber(row.net_payout_amount),
+        safeTimestamp(row.payout_date),
+        safeString(row.payout_id),
+        safeString(row.payment_mode),
+        safeString(row.transaction_reference_no),
+        safeString(row.invoice_number),
+        safeTimestamp(row.invoice_date),
+        safeString(row.policy_number),
       ];
 
       await client.query(insertQuery, values);

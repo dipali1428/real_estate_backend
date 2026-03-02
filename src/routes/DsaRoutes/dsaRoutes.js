@@ -20,6 +20,10 @@ import {
   generateAadhaarOtp,
   verifyAadhaarOtp,
   verifyGST,
+  verifyPanAadhaarLink,
+  getCompletedDetailLeads,
+  // sendEmailOtp,
+  // verifyEmailOtp,
 } from "../../controllers/DsaController/dsaController.js";
 import { uploadAndCompress, uploadProfileImageMiddleware } from "../../middleware/uploadAndCompress.js";
 import {
@@ -30,10 +34,14 @@ import {
 const router = express.Router();
 
 // ✅ Get & Edit profile
-router.get("/profile", authenticateToken, requireDsaAndCustomer,requireDsa, getProfile);
+router.get("/profile", authenticateToken, requireDsaAndCustomer, requireDsa, getProfile);
 router.put("/profile", authenticateToken, requireDsa, updateProfile);
 router.put("/profile/image", authenticateToken, requireDsaAndCustomer, uploadProfileImageMiddleware, updateProfileImage);
 router.get("/refresh-token", authenticateToken, refreshToken);
+
+// Send OTP for Email Verify
+// router.post("/send-email-otp", authenticateToken, requireDsaAndCustomer, sendEmailOtp);
+// router.post("/verify-email-otp", authenticateToken, requireDsaAndCustomer, verifyEmailOtp);
 
 // ✅ Get & Create Referral Lead
 router.post("/create-referral-lead", authenticateToken, requireDsa, createReferralLead);
@@ -45,6 +53,7 @@ router.get("/get-my-detail-leads", authenticateToken, requireDsa, getDetailLeads
 router.get("/detail-lead/:leadId/all-documents", authenticateToken, requireDsa, getAllDocuments);
 router.post("/detail-leads/:leadId/documents", authenticateToken, uploadAndCompress, uploadDetailLeadDocument);
 router.get("/detail-lead-documents/:documentId/signed-url", authenticateToken, getSignedUrl);
+router.get("/get-completed-detail-leads", authenticateToken, requireDsa, getCompletedDetailLeads);
 
 // ✅ Support Ticket routes
 router.post("/support/ticket", authenticateToken, requireDsa, createSupportTicket);
@@ -61,4 +70,5 @@ router.post("/verify-bank", authenticateToken, requireDsaAndCustomer, verifyBank
 router.post("/aadhaar/generate-otp", authenticateToken, requireDsaAndCustomer, generateAadhaarOtp);
 router.post("/aadhaar/verify-otp", authenticateToken, requireDsaAndCustomer, verifyAadhaarOtp);
 router.post("/verify-gst", authenticateToken, requireDsaAndCustomer, verifyGST);
+router.post("/verify-pan-aadhaar-link", authenticateToken, requireDsaAndCustomer, verifyPanAadhaarLink);
 export default router;

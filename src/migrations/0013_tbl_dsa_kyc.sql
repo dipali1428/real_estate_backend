@@ -18,9 +18,6 @@ CREATE TABLE
     aadhaar_kyc_data JSONB,
     gst_kyc_data JSONB,
     phone_number VARCHAR(12),
-    phone_verified BOOLEAN DEFAULT FALSE
+    phone_verified BOOLEAN DEFAULT FALSE,
+    pan_aadhaar_linked BOOLEAN DEFAULT FALSE
   );
-
-ALTER TABLE tbl_dsa_kyc
-ADD COLUMN phone_number VARCHAR(12),
-ADD COLUMN phone_verified BOOLEAN DEFAULT FALSE;
