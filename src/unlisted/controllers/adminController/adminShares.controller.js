@@ -240,39 +240,56 @@ export const uploadSharesWithHistory = async (req, res) => {
           : null;
         const depository_applicable = rawRow['Depository Applicable'] || null;
 
-        let shareId;
+      let shareId;
 
-        const existing = await client.query(
-          `SELECT id FROM tbl_shares
-           WHERE LOWER(TRIM(shares_name)) = LOWER(TRIM($1))`,
-          [shares_name]
-        );
+if (existing.rows.length > 0) {
+  shareId = existing.rows[0].id;
 
-        if (existing.rows.length > 0) {
-          shareId = existing.rows[0].id;
+  // Only update main table if MASTER file
+  if (isMasterFile) {
+    const min_lot_size = Number(rawRow['Minimum Lot Size']);
 
-          await client.query(
-            `UPDATE tbl_shares
-             SET price = $1,
-                 logo_url = COALESCE($2, logo_url),
-                 min_lot_size = COALESCE($3, min_lot_size),
-                 depository_applicable = COALESCE($4, depository_applicable),
-                 is_active = true,
-                 updated_at = NOW()
-             WHERE id = $5`,
-            [price, logo_url, min_lot_size, depository_applicable, shareId]
-          );
-        } else {
-          const insert = await client.query(
-            `INSERT INTO tbl_shares
-              (shares_name, logo_url, price, depository_applicable, min_lot_size, is_active, created_at, updated_at)
-             VALUES ($1,$2,$3,$4,$5,true,NOW(),NOW())
-             RETURNING id`,
-            [shares_name, logo_url, price, depository_applicable, min_lot_size]
-          );
+    if (!min_lot_size || isNaN(min_lot_size) || min_lot_size <= 0) {
+      skipped++;
+      continue;
+    }
 
-          shareId = insert.rows[0].id;
-        }
+    await client.query(
+      `UPDATE tbl_shares
+       SET price = $1,
+           min_lot_size = $2,
+           updated_at = NOW()
+       WHERE id = $3`,
+      [price, min_lot_size, shareId]
+    );
+  }
+
+} else {
+
+  // 🔴 IMPORTANT: If history file, DO NOT INSERT
+  if (!isMasterFile) {
+    skipped++;
+    continue;
+  }
+
+  // Insert only for MASTER file
+  const min_lot_size = Number(rawRow['Minimum Lot Size']);
+
+  if (!min_lot_size || isNaN(min_lot_size) || min_lot_size <= 0) {
+    skipped++;
+    continue;
+  }
+
+  const insert = await client.query(
+    `INSERT INTO tbl_shares
+     (shares_name, price, min_lot_size, is_active, created_at, updated_at)
+     VALUES ($1,$2,$3,true,NOW(),NOW())
+     RETURNING id`,
+    [shares_name, price, min_lot_size]
+  );
+
+  shareId = insert.rows[0].id;
+}
 
         await client.query(
           `INSERT INTO tbl_share_price_history (share_id, price, price_date)

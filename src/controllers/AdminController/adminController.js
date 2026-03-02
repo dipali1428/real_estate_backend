@@ -1017,7 +1017,7 @@ export const getAllDetailLeads = async (req, res) => {
     const query = `
       SELECT *
       FROM tbl_detail_leads
-      ORDER BY id DESC;
+      ORDER BY id ASC;
     `;
 
     const { rows } = await pool.query(query);

@@ -5,11 +5,9 @@ import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { getFinancialYear } from "../../utils/generateFinancialYear.js";
 import { getSubCategoryPrefix } from "../../utils/generateFinancialYear.js";
+// import client from "../../lib/twilio.js";
 
-import {
-  compressAndUploadToS3,
-  uploadProfileImageToS3,
-} from "../../middleware/uploadAndCompress.js";
+import { compressAndUploadToS3, uploadProfileImageToS3 } from "../../middleware/uploadAndCompress.js";
 import { getSandboxToken } from "../../services/sandboxAuth.js";
 
 // 🔹 GET PROFILE
@@ -158,6 +156,92 @@ export const updateProfile = async (req, res) => {
     return res.status(500).json({ message: "Internal server error." });
   }
 };
+
+// ! SEND EMAIL OTP NOT WORKING
+// export const sendEmailOtp = async (req, res) => {
+//   try {
+//     const userId = req.user.id;
+
+//     const userResult = await pool.query(
+//       `SELECT email, email_verified FROM tbl_registeredusers WHERE id = $1`,
+//       [userId]
+//     );
+
+//     if (userResult.rowCount === 0)
+//       return res.status(404).json({ message: "User not found" });
+
+//     const user = userResult.rows[0];
+
+//     if (user.email_verified)
+//       return res.status(400).json({ message: "Email already verified" });
+
+//     // Send OTP via Twilio Verify
+//     await client.verify.v2
+//       .services(process.env.TWILIO_VERIFY_SERVICE_SID)
+//       .verifications.create({
+//         to: user.email,
+//         channel: "email",
+//       });
+
+//     return res.status(200).json({
+//       message: "OTP sent to your email successfully",
+//     });
+//   } catch (error) {
+//     console.error("Send Email OTP Error:", error);
+//     return res.status(500).json({ message: "Failed to send OTP" });
+//   }
+// };
+
+// ! VERIFY EMAIL OTP NOT WORKING
+// export const verifyEmailOtp = async (req, res) => {
+//   try {
+//     const userId = req.user.id;
+//     const { otp } = req.body;
+
+//     if (!otp)
+//       return res.status(400).json({ message: "OTP is required" });
+
+//     const userResult = await pool.query(
+//       `SELECT email FROM tbl_registeredusers WHERE id = $1`,
+//       [userId]
+//     );
+
+//     if (userResult.rowCount === 0)
+//       return res.status(404).json({ message: "User not found" });
+
+//     const user = userResult.rows[0];
+
+//     // Verify OTP with Twilio
+//     const verificationCheck = await client.verify.v2
+//       .services(process.env.TWILIO_VERIFY_SERVICE_SID)
+//       .verificationChecks.create({
+//         to: user.email,
+//         code: otp,
+//       });
+
+//     if (verificationCheck.status !== "approved") {
+//       return res.status(400).json({ message: "Invalid or expired OTP" });
+//     }
+
+//     // Update email_verified status
+//     await pool.query(
+//       `
+//       UPDATE tbl_registeredusers
+//       SET email_verified = TRUE,
+//           updated_at = CURRENT_TIMESTAMP
+//       WHERE id = $1
+//       `,
+//       [userId]
+//     );
+
+//     return res.status(200).json({
+//       message: "Email verified successfully",
+//     });
+//   } catch (error) {
+//     console.error("Verify Email OTP Error:", error);
+//     return res.status(500).json({ message: "OTP verification failed" });
+//   }
+// };
 
 // 🔹 GET SUBMITTED REFERRAL LEADS (DSA ONLY)
 export const getReferralLeads = async (req, res) => {
@@ -560,7 +644,8 @@ export const getDetailLeads = async (req, res) => {
         dl.form_data,
         dl.department,
         dl.sub_category,
-        dl.created_at
+        dl.created_at,
+        dl.disbursement_amount
       FROM tbl_detail_leads  dl
       WHERE dl.dsa_id = $1
       ORDER BY dl.created_at DESC
@@ -578,6 +663,65 @@ export const getDetailLeads = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Server error while fetching referral leads",
+    });
+  }
+};
+
+// 🔹 GET COMPLETED DETAIL LEADS
+export const getCompletedDetailLeads = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Unauthorized. User not found.",
+      });
+    }
+
+    const query = `
+      SELECT
+        dl.id,
+        dl.detail_lead_id,
+        dl.lead_name,
+        dl.contact_number,
+        dl.is_self_login,
+        dl.lead_status,
+        dl.department,
+        dl.product_type,
+
+        dl.disbursement_amount,
+        dl.gross_payout_amount,
+        dl.gst_amount,
+        dl.tds_amount,
+        dl.net_payout_amount,
+        dl.payout_date,
+        dl.payout_id,
+        dl.payment_mode,
+        dl.transaction_reference_no,
+        dl.invoice_number,
+        dl.invoice_date,
+        dl.policy_number,
+
+        dl.created_at
+      FROM tbl_detail_leads dl
+      WHERE dl.dsa_id = $1
+        AND dl.lead_status = 'COMPLETED'
+      ORDER BY dl.created_at DESC
+    `;
+
+    const { rows } = await pool.query(query, [userId]);
+
+    return res.status(200).json({
+      success: true,
+      count: rows.length,
+      data: rows,
+    });
+  } catch (error) {
+    console.error("Error fetching completed detail leads:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Server error while fetching completed detail leads",
     });
   }
 };
@@ -850,7 +994,6 @@ export const getAssignedRMForDSA = async (req, res) => {
 export const refreshToken = async (req, res) => {
   try {
     const authHeader = req.headers.authorization;
-    console.log(authHeader);
 
     // Must be: "Bearer <token>"
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -898,6 +1041,7 @@ const formatName = (name = "") => {
     .join(" ");
 };
 
+// Verify Pan and Update Profile Name
 export const verifyPanAndUpdateProfile = async (req, res) => {
   try {
     const userId = req.user?.id;
@@ -1407,6 +1551,145 @@ export const verifyGST = async (req, res) => {
 
     return res.status(500).json({
       message: "GST verification service failed",
+    });
+  }
+};
+
+// Verify PAN–Aadhaar Link Status
+export const verifyPanAadhaarLink = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+
+    // 🔹 Get PAN from tbl_registeredusers
+    const { rows } = await pool.query(
+      `SELECT pan, pan_verified FROM tbl_registeredusers WHERE id = $1`,
+      [userId]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    // ✅ Correct destructuring
+    const { pan, pan_verified } = rows[0];
+
+    if (!pan || pan === "NA") {
+      return res.status(400).json({
+        message: "PAN not available. Please update your PAN first",
+      });
+    }
+
+    // 🔹 Get Aadhaar from tbl_dsa_kyc
+    const { rows: kycRows } = await pool.query(
+      `SELECT aadhaar_number FROM tbl_dsa_kyc WHERE user_id = $1`,
+      [userId]
+    );
+
+    if (kycRows.length === 0 || !kycRows[0].aadhaar_number) {
+      return res.status(404).json({
+        message:
+          "Aadhaar number not found. Please complete Aadhaar verification first.",
+      });
+    }
+
+    const aadhaar = String(kycRows[0].aadhaar_number).trim();
+
+    // 🔎 Validate PAN format
+    const panRegex =
+      /^[A-Z]{3}[PCFTGHLABJ]{1}[A-Z]{1}[0-9]{4}[A-Z]{1}$/;
+
+    if (!panRegex.test(pan.toUpperCase())) {
+      return res.status(422).json({
+        message: "Invalid PAN format",
+      });
+    }
+
+    // 🔐 Get Sandbox JWT
+    const token = await getSandboxToken();
+
+    // 🔹 Call Sandbox PAN–Aadhaar Status API
+    const response = await axios.post(
+      `${process.env.SANDBOX_BASE_URL}/kyc/pan-aadhaar/status`,
+      {
+        "@entity": "in.co.sandbox.kyc.pan_aadhaar.status",
+        pan: pan.toUpperCase(),
+        aadhaar_number: aadhaar,
+        consent: "Y",
+        reason: "verify",
+      },
+      {
+        headers: {
+          Authorization: token,
+          "x-api-key": process.env.SANDBOX_API_KEY,
+          "x-api-version": process.env.SANDBOX_API_VERSION,
+          "Content-Type": "application/json",
+        },
+        timeout: 30000,
+      }
+    );
+
+    const apiRes = response.data;
+
+    if (!apiRes?.data) {
+      return res.status(400).json({
+        message: "PAN-Aadhaar verification failed",
+      });
+    }
+
+    const seedingStatus = apiRes.data.aadhaar_seeding_status;
+    const isLinked = seedingStatus === "y";
+
+    // 🔹 Update status in tbl_dsa_kyc
+    await pool.query(
+      `
+      UPDATE tbl_dsa_kyc
+      SET pan_aadhaar_linked = $1,
+          updated_at = NOW()
+      WHERE user_id = $2
+      `,
+      [isLinked, userId]
+    );
+
+    // 🔹 Optional: Check if full KYC complete
+    const { rows: kycStatusRows } = await pool.query(
+      `SELECT bank_verified, aadhaar_verified
+       FROM tbl_dsa_kyc WHERE user_id = $1`,
+      [userId]
+    );
+
+    if (kycStatusRows.length) {
+      const { bank_verified, aadhaar_verified } = kycStatusRows[0];
+
+      if (bank_verified && aadhaar_verified && pan_verified) {
+        await pool.query(
+          `UPDATE tbl_dsa_kyc
+           SET kyc_completed = true, updated_at = NOW()
+           WHERE user_id = $1`,
+          [userId]
+        );
+      }
+    }
+
+    return res.status(200).json({
+      message: apiRes.data.message,
+      data: {
+        pan_number: pan,
+        pan_aadhaar_linked: isLinked,
+      },
+    });
+
+  } catch (error) {
+    console.error(
+      "PAN-Aadhaar Verify Error:",
+      error?.response?.data || error.message
+    );
+
+    return res.status(500).json({
+      message: "PAN-Aadhaar verification service failed",
     });
   }
 };
