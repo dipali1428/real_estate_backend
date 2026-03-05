@@ -160,6 +160,7 @@ export const updateShare = async (req, res) => {
       message: 'Share updated successfully',
       data: result.rows[0],
     });
+    
   } catch (err) {
     console.error('UPDATE SHARE ERROR:', err);
     return res.status(500).json({
@@ -324,8 +325,9 @@ export const uploadSharesWithHistory = async (req, res) => {
           if (existing.rows.length > 0) {
             shareId = existing.rows[0].id;
           } else {
-            skipped++;
-            continue;
+           console.log("Skipped row:", rawRow);
+skipped++;
+continue;
           }
         }
 
@@ -572,3 +574,6 @@ export const getTopMoversPublic = async (req, res) => {
     res.status(500).json({ message: 'Failed to fetch top movers' });
   }
 };
+
+
+
