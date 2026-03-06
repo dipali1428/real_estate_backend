@@ -17,7 +17,6 @@ const pool = new Pool({
   ssl: isProduction
     ? { rejectUnauthorized: false } // AWS Lightsail requires SSL
     : false, // Local PostgreSQL rejects SSL
-     max: 5, 
 });
 
 pool

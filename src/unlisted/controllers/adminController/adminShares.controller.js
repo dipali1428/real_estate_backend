@@ -7,11 +7,7 @@ import path from 'path';
 /* ===========================
    FILE UPLOAD CONFIG
 =========================== */
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, 'uploads/'),
-  filename: (req, file, cb) =>
-    cb(null, Date.now() + path.extname(file.originalname)),
-});
+const storage = multer.memoryStorage();
 
 const uploadFile = multer({
   storage,
@@ -25,6 +21,7 @@ const uploadFile = multer({
     cb(null, true);
   },
 }).single('file');
+
 
 /* ===========================
    GET ALL SHARES
@@ -196,6 +193,7 @@ export const deleteShare = async (req, res) => {
 /* ===========================
    BULK UPLOAD (ONE FILE → SHARES + HISTORY)
 =========================== */
+
 export const uploadSharesWithHistory = async (req, res) => {
   uploadFile(req, res, async err => {
     if (err) return res.status(400).json({ message: err.message });
@@ -209,7 +207,9 @@ export const uploadSharesWithHistory = async (req, res) => {
     try {
       await client.query("BEGIN");
 
-      const workbook = xlsx.readFile(req.file.path);
+      // FIXED: read excel from memory buffer
+      const workbook = xlsx.read(req.file.buffer, { type: "buffer" });
+
       const sheet = workbook.Sheets[workbook.SheetNames[0]];
       const rows = xlsx.utils.sheet_to_json(sheet, { raw: true });
 
@@ -243,31 +243,13 @@ export const uploadSharesWithHistory = async (req, res) => {
           rawRow["Minimum Lot Size"] != null ? Number(rawRow["Minimum Lot Size"]) : null;
         const depository_applicable = rawRow["Depository Applicable"] || null;
 
-        // =========================
-        // DATE PARSING
-        // =========================
-
         let price_date;
         const excelDate = rawRow["Price Date"];
 
-        if (excelDate !== null && excelDate !== undefined && excelDate !== "") {
-
-          if (typeof excelDate === "number") {
-            const jsDate = new Date(Math.round((excelDate - 25569) * 86400 * 1000));
-            if (!isNaN(jsDate)) {
-              price_date = jsDate.toISOString().split("T")[0];
-            }
-          }
-          else if (excelDate instanceof Date) {
-            if (!isNaN(excelDate)) {
-              price_date = excelDate.toISOString().split("T")[0];
-            }
-          }
-          else {
-            const parsed = new Date(excelDate);
-            if (!isNaN(parsed)) {
-              price_date = parsed.toISOString().split("T")[0];
-            }
+        if (excelDate) {
+          const parsed = new Date(excelDate);
+          if (!isNaN(parsed)) {
+            price_date = parsed.toISOString().split("T")[0];
           }
         }
 
@@ -280,64 +262,24 @@ export const uploadSharesWithHistory = async (req, res) => {
           }
         }
 
-        // =========================
-        // SHARE ID RESOLUTION
-        // =========================
-
         let shareId;
-        const shareIdFromExcel = rawRow["Share ID"];
 
-        // 1️⃣ If Share ID provided → use directly
-        if (shareIdFromExcel && !isNaN(Number(shareIdFromExcel))) {
+        const existing = await client.query(
+          `SELECT id FROM tbl_shares
+           WHERE LOWER(TRIM(shares_name)) = LOWER(TRIM($1))`,
+          [shares_name]
+        );
 
-          shareId = Number(shareIdFromExcel);
-
-          const check = await client.query(
-            `SELECT id FROM tbl_shares WHERE id = $1`,
-            [shareId]
-          );
-
-          if (check.rows.length === 0) {
-            skipped++;
-            continue;
-          }
-
-          await client.query(
-            `UPDATE tbl_shares
-             SET price = $1,
-                 logo_url = COALESCE($2, logo_url),
-                 min_lot_size = COALESCE($3, min_lot_size),
-                 depository_applicable = COALESCE($4, depository_applicable),
-                 is_active = true,
-                 updated_at = NOW()
-             WHERE id = $5`,
-            [price, logo_url, min_lot_size, depository_applicable, shareId]
-          );
-
+        if (existing.rows.length > 0) {
+          shareId = existing.rows[0].id;
         } else {
-          // 2️⃣ Fallback to name match
-          const existing = await client.query(
-            `SELECT id FROM tbl_shares
-             WHERE LOWER(TRIM(shares_name)) = LOWER(TRIM($1))`,
-            [shares_name]
-          );
-
-          if (existing.rows.length > 0) {
-            shareId = existing.rows[0].id;
-          } else {
-           console.log("Skipped row:", rawRow);
-skipped++;
-continue;
-          }
+          skipped++;
+          continue;
         }
-
-        // =========================
-        // INSERT INTO HISTORY
-        // =========================
 
         await client.query(
           `INSERT INTO tbl_share_price_history (share_id, price, price_date)
-           VALUES ($1, $2, $3)
+           VALUES ($1,$2,$3)
            ON CONFLICT (share_id, price_date)
            DO UPDATE SET price = EXCLUDED.price`,
           [shareId, price, price_date]
@@ -345,10 +287,6 @@ continue;
 
         processed++;
       }
-
-      // =========================
-      // SOFT DELETE (MASTER FILE ONLY)
-      // =========================
 
       if (doSoftDelete) {
 
@@ -367,7 +305,6 @@ continue;
       }
 
       await client.query("COMMIT");
-      fs.unlinkSync(req.file.path);
 
       return res.json({
         success: true,
