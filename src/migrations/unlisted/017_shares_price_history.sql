@@ -15,3 +15,8 @@ ON tbl_share_price_history(price_date);
 
 ALTER TABLE tbl_share_price_history
 ADD CONSTRAINT unique_share_date UNIQUE (share_id, price_date);
+
+SELECT COUNT(*) 
+FROM tbl_share_price_history
+WHERE share_id = 1
+AND price_date >= CURRENT_DATE - INTERVAL '1 year';

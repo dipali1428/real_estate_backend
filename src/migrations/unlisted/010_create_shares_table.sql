@@ -18,3 +18,11 @@ ADD CONSTRAINT unique_share_name UNIQUE (shares_name);
 
 ALTER TABLE tbl_shares
 ADD COLUMN is_active BOOLEAN DEFAULT true;
+
+ALTER TABLE tbl_shares DROP COLUMN is_active;
+
+ALTER TABLE tbl_shares 
+ADD COLUMN status VARCHAR(20) DEFAULT 'ACTIVE';
+
+ALTER TABLE tbl_shares
+ADD COLUMN is_active BOOLEAN NOT NULL DEFAULT true; 
