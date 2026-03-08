@@ -15,7 +15,6 @@ const userDashboard = async (req, res) => {
     `;
 
     const debugRows = await pool.query(debugQuery, [userId]);
-    console.log("Transactions with price:", debugRows.rows);
 
     const dashboardQuery = `
       SELECT

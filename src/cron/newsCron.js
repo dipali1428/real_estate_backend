@@ -20,8 +20,8 @@ export const fetchAndStoreNews = async () => {
       const companyName = cleanShareName(share.shares_name);
 
       const rssUrl = `${process.env.GOOGLE_NEWS_RSS}${encodeURIComponent(
-  companyName
-)}${process.env.GOOGLE_NEWS_PARAMS}`;
+        companyName
+      )}${process.env.GOOGLE_NEWS_PARAMS}`;
 
 
       const feed = await parser.parseURL(rssUrl);

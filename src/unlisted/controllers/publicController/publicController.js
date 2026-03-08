@@ -2,9 +2,6 @@ import pool from "../../../config/db.js";
 
 // ✅ Get all corporate actions
 export const getCorporateActions = async (req, res) => {
-  const result = await pool.query("SELECT * FROM tbl_corporate_actions LIMIT 1");
-console.log(result.rows);
-
   try {
     const result = await pool.query(`
       SELECT ca.id, s.shares_name, ca.title, ca.description, ca.type,
@@ -62,7 +59,7 @@ export const getCorporateActionsByType = async (req, res) => {
       JOIN tbl_shares s ON s.id = ca.share_id
       WHERE ca.type = $1
       ORDER BY ca.action_date DESC
-    `, [type.toUpperCase()]); 
+    `, [type.toUpperCase()]);
 
     res.json({
       success: true,
