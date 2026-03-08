@@ -1,7 +1,8 @@
 import pool from "../config/db.js";
 import axios from "axios";
+import { generateCibilPdf } from "../utils/generateCibilPdf.js";
 
-// 🔹 POST /api/cibil/check
+// Check CIBIL Score
 export const checkCibilScore = async (req, res) => {
   try {
     const { fullName, email, mobile, pan, gender, dob } = req.body;
@@ -61,8 +62,8 @@ export const checkCibilScore = async (req, res) => {
     // 🔸 Insert record with score pending
     const insertQuery = `
       INSERT INTO tbl_cibil_requests 
-      (full_name, email, mobile, pan, dob, gender, cibil_score, status)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, 'COMPLETED')
+      (full_name, email, mobile, pan, dob, gender, cibil_score, status, raw_report)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, 'COMPLETED', $8)
       RETURNING request_id, full_name, email, mobile, pan, dob, gender, created_at;
     `;
 
@@ -74,6 +75,7 @@ export const checkCibilScore = async (req, res) => {
       dob,
       gender,
       score,
+      cibilResponse.data,
     ]);
 
     const queryResult = rows[0];
@@ -87,5 +89,35 @@ export const checkCibilScore = async (req, res) => {
   } catch (err) {
     console.error("CIBIL Check Error:", err);
     return res.status(500).json({ message: "Internal server error." });
+  }
+};
+
+// Download CIBIL Report as PDF
+export const downloadCibilReport = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const result = await pool.query(
+      "SELECT raw_report FROM tbl_cibil_requests WHERE request_id = $1",
+      [id]
+    );
+
+    if (!result.rows.length)
+      return res.status(404).json({ message: "Report not found" });
+
+    const rawReport = result.rows[0].raw_report;
+
+    const pdfBuffer = await generateCibilPdf(rawReport);
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename=cibil-report.pdf`
+    );
+
+    return res.send(pdfBuffer);
+  } catch (err) {
+    console.error("Cibil Error :", err);
+    return res.status(500).json({ message: "PDF generation failed" });
   }
 };
