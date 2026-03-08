@@ -195,142 +195,185 @@ export const deleteShare = async (req, res) => {
 =========================== */
 
 export const uploadSharesWithHistory = async (req, res) => {
-  uploadFile(req, res, async err => {
-    if (err) return res.status(400).json({ message: err.message });
-    if (!req.file) return res.status(400).json({ message: "Excel file is required" });
 
-    const { mode = "history", applySoftDelete = "false" } = req.query;
-    const doSoftDelete = applySoftDelete === "true";
+  uploadFile(req, res, async (err) => {
+
+    if (err) {
+      return res.status(400).json({ success:false, message: err.message });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({ success:false, message:"Excel file required"});
+    }
+
+    const { mode = "daily" } = req.query;
 
     const client = await pool.connect();
 
     try {
+
       await client.query("BEGIN");
 
-      // FIXED: read excel from memory buffer
-      const workbook = xlsx.read(req.file.buffer, { type: "buffer" });
-
+      const workbook = xlsx.read(req.file.buffer,{type:"buffer"});
       const sheet = workbook.Sheets[workbook.SheetNames[0]];
-      const rows = xlsx.utils.sheet_to_json(sheet, { raw: true });
+      const rows = xlsx.utils.sheet_to_json(sheet,{raw:true});
+
+      if (!rows.length) {
+        throw new Error("Excel file empty");
+      }
 
       let processed = 0;
       let skipped = 0;
-      const excelShareNames = [];
 
-      for (const rawRow of rows) {
+      for (const row of rows) {
 
-        const shares_name = (rawRow["Shares Name"] || "")
+        const shares_name = (row["Shares Name"] || "")
           .toString()
-          .replace(/\s+/g, " ")
-          .trim()
-          .toUpperCase();
+          .replace(/\s+/g," ")
+          .trim();
 
         const price = parseFloat(
-          (rawRow["Price"] || "").toString().replace(/[^0-9.]/g, "")
+          (row["Price"] || "")
+          .toString()
+          .replace(/[^0-9.]/g,"")
         );
 
-        if (!shares_name || isNaN(price) || price <= 0) {
+        if (!shares_name || !price) {
           skipped++;
           continue;
         }
 
-        if (doSoftDelete) {
-          excelShareNames.push(shares_name.toLowerCase().trim());
-        }
-
-        const logo_url = rawRow["Logo URL"] || null;
-        const min_lot_size =
-          rawRow["Minimum Lot Size"] != null ? Number(rawRow["Minimum Lot Size"]) : null;
-        const depository_applicable = rawRow["Depository Applicable"] || null;
-
         let price_date;
-        const excelDate = rawRow["Price Date"];
 
-        if (excelDate) {
-          const parsed = new Date(excelDate);
-          if (!isNaN(parsed)) {
-            price_date = parsed.toISOString().split("T")[0];
-          }
-        }
+        if (mode === "history") {
 
-        if (!price_date) {
-          if (mode === "daily") {
-            price_date = new Date().toISOString().split("T")[0];
-          } else {
+          const excelDate = row["Price Date"];
+
+          if (!excelDate) {
             skipped++;
             continue;
           }
+
+          const parsed = new Date(excelDate);
+
+          if (isNaN(parsed)) {
+            skipped++;
+            continue;
+          }
+
+          price_date = parsed.toISOString().split("T")[0];
+
+        } else {
+
+          price_date = new Date().toISOString().split("T")[0];
+
         }
 
-        let shareId;
+        const logo_url = row["Logo URL"] || null;
+        const min_lot_size = row["Minimum Lot Size"] || 1;
+        const depository_applicable = row["Depository Applicable"] || null;
 
-        const existing = await client.query(
-          `SELECT id FROM tbl_shares
-           WHERE LOWER(TRIM(shares_name)) = LOWER(TRIM($1))`,
+        /* ---------------------------
+           FIND OR CREATE SHARE
+        ---------------------------- */
+
+        let share = await client.query(
+          `SELECT id FROM tbl_shares WHERE shares_name = $1`,
           [shares_name]
         );
 
-        if (existing.rows.length > 0) {
-          shareId = existing.rows[0].id;
+        let shareId;
+
+        if (share.rows.length === 0) {
+
+          const insertShare = await client.query(
+
+            `INSERT INTO tbl_shares
+            (shares_name,logo_url,price,depository_applicable,min_lot_size)
+            VALUES ($1,$2,$3,$4,$5)
+            RETURNING id`,
+
+            [
+              shares_name,
+              logo_url,
+              price,
+              depository_applicable,
+              min_lot_size
+            ]
+
+          );
+
+          shareId = insertShare.rows[0].id;
+
         } else {
-          skipped++;
-          continue;
+
+          shareId = share.rows[0].id;
+
+          await client.query(
+
+            `UPDATE tbl_shares
+             SET price=$1,
+             updated_at=NOW()
+             WHERE id=$2`,
+
+            [price,shareId]
+
+          );
+
         }
 
+        /* ---------------------------
+           INSERT HISTORY
+        ---------------------------- */
+
         await client.query(
-          `INSERT INTO tbl_share_price_history (share_id, price, price_date)
-           VALUES ($1,$2,$3)
-           ON CONFLICT (share_id, price_date)
-           DO UPDATE SET price = EXCLUDED.price`,
-          [shareId, price, price_date]
+
+          `INSERT INTO tbl_share_price_history
+          (share_id,price,price_date)
+          VALUES ($1,$2,$3)
+          ON CONFLICT (share_id,price_date)
+          DO UPDATE SET price = EXCLUDED.price`,
+
+          [shareId,price,price_date]
+
         );
 
         processed++;
-      }
 
-      if (doSoftDelete) {
-
-        if (excelShareNames.length === 0) {
-          throw new Error("Excel file contains no valid share rows.");
-        }
-
-        await client.query(
-          `UPDATE tbl_shares
-           SET is_active = false
-           WHERE LOWER(TRIM(shares_name)) NOT IN (${excelShareNames
-             .map((_, i) => `$${i + 1}`)
-             .join(",")})`,
-          excelShareNames
-        );
       }
 
       await client.query("COMMIT");
 
       return res.json({
-        success: true,
-        message: "Excel processed successfully",
+        success:true,
+        message:"Upload successful",
         mode,
-        applySoftDelete: doSoftDelete,
-        rowsProcessed: processed,
-        rowsSkipped: skipped,
+        rowsProcessed:processed,
+        rowsSkipped:skipped
       });
 
     } catch (error) {
 
       await client.query("ROLLBACK");
-      console.error("UPLOAD EXCEL ERROR:", error);
+
+      console.error("UPLOAD ERROR:",error);
 
       return res.status(500).json({
-        success: false,
-        message: "Failed to process Excel file",
-        error: error.message
+        success:false,
+        message:error.message
       });
 
     } finally {
+
       client.release();
+
     }
+
   });
+
 };
+
+
 /* ===========================
    GRAPH API
 =========================== */
