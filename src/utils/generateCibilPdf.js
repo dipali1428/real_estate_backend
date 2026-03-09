@@ -3,7 +3,15 @@ import puppeteer from "puppeteer";
 export const generateCibilPdf = async (reportData) => {
   const browser = await puppeteer.launch({
     headless: "new",
-    args: ["--no-sandbox", "--disable-setuid-sandbox"],
+    executablePath: "/usr/bin/chromium-browser", // or /usr/bin/chromium
+    args: [
+      "--no-sandbox",
+      "--disable-setuid-sandbox",
+      "--disable-dev-shm-usage",
+      "--disable-gpu",
+      "--no-zygote",
+      "--single-process"
+    ],
   });
 
   const page = await browser.newPage();
