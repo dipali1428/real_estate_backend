@@ -227,6 +227,8 @@ export const uploadSharesWithHistory = async (req, res) => {
 
       for (const row of rows) {
 
+        /* -------- NORMALIZE SHARE NAME -------- */
+
         const shares_name = (row["Shares Name"] || "")
           .toString()
           .replace(/\s+/g," ")
@@ -243,6 +245,8 @@ export const uploadSharesWithHistory = async (req, res) => {
           continue;
         }
 
+        /* -------- DATE HANDLING -------- */
+
         let price_date;
 
         if (mode === "history") {
@@ -254,7 +258,13 @@ export const uploadSharesWithHistory = async (req, res) => {
             continue;
           }
 
-          const parsed = new Date(excelDate);
+          let parsed;
+
+          if (typeof excelDate === "number") {
+            parsed = new Date((excelDate - 25569) * 86400 * 1000);
+          } else {
+            parsed = new Date(excelDate);
+          }
 
           if (isNaN(parsed)) {
             skipped++;
@@ -274,25 +284,28 @@ export const uploadSharesWithHistory = async (req, res) => {
         const depository_applicable = row["Depository Applicable"] || null;
 
         /* ---------------------------
-           FIND OR CREATE SHARE
+           FIND SHARE (SAFE MATCH)
         ---------------------------- */
 
         let share = await client.query(
-          `SELECT id FROM tbl_shares WHERE shares_name = $1`,
+          `SELECT id FROM tbl_shares 
+           WHERE LOWER(TRIM(shares_name)) = LOWER(TRIM($1))`,
           [shares_name]
         );
 
         let shareId;
 
+        /* ---------------------------
+           INSERT SHARE IF NOT FOUND
+        ---------------------------- */
+
         if (share.rows.length === 0) {
 
           const insertShare = await client.query(
-
             `INSERT INTO tbl_shares
             (shares_name,logo_url,price,depository_applicable,min_lot_size)
-            VALUES ($1,$2,$3,$4,$5)
+            VALUES (TRIM($1),$2,$3,$4,$5)
             RETURNING id`,
-
             [
               shares_name,
               logo_url,
@@ -300,7 +313,6 @@ export const uploadSharesWithHistory = async (req, res) => {
               depository_applicable,
               min_lot_size
             ]
-
           );
 
           shareId = insertShare.rows[0].id;
@@ -309,16 +321,21 @@ export const uploadSharesWithHistory = async (req, res) => {
 
           shareId = share.rows[0].id;
 
-          await client.query(
+          /* ---------------------------
+             UPDATE ONLY IN DAILY MODE
+          ---------------------------- */
 
-            `UPDATE tbl_shares
-             SET price=$1,
-             updated_at=NOW()
-             WHERE id=$2`,
+          if (mode === "daily") {
 
-            [price,shareId]
+            await client.query(
+              `UPDATE tbl_shares
+               SET price=$1,
+               updated_at=NOW()
+               WHERE id=$2`,
+              [price,shareId]
+            );
 
-          );
+          }
 
         }
 
@@ -327,15 +344,12 @@ export const uploadSharesWithHistory = async (req, res) => {
         ---------------------------- */
 
         await client.query(
-
           `INSERT INTO tbl_share_price_history
           (share_id,price,price_date)
           VALUES ($1,$2,$3)
           ON CONFLICT (share_id,price_date)
           DO UPDATE SET price = EXCLUDED.price`,
-
           [shareId,price,price_date]
-
         );
 
         processed++;
@@ -372,7 +386,6 @@ export const uploadSharesWithHistory = async (req, res) => {
   });
 
 };
-
 
 /* ===========================
    GRAPH API
