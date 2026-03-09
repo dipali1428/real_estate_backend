@@ -1268,11 +1268,34 @@ export const verifyBankPennyDrop = async (req, res) => {
   } catch (error) {
     console.error(
       "Bank Verification Error:",
-      error?.response?.data || error.message,
+      error?.response?.data || error.message
     );
 
+    // Sandbox API error response
+    if (error.response) {
+      return res.status(error.response.status || 500).json({
+        status: "error",
+        message:
+          error.response.data?.message ||
+          error.response.data?.error ||
+          "Bank verification failed from provider",
+        provider_error: error.response.data,
+      });
+    }
+
+    // Timeout error
+    if (error.code === "ECONNABORTED") {
+      return res.status(504).json({
+        status: "error",
+        message: "Bank verification service timed out. Please try again.",
+      });
+    }
+
+    // Network / unknown error
     return res.status(500).json({
-      message: "Bank verification service failed",
+      status: "error",
+      message: "Internal server error during bank verification",
+      error: error.message,
     });
   }
 };

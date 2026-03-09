@@ -488,7 +488,6 @@ export const updateDetailLeadStatus = async (req, res) => {
     const leadId = req.params.leadId;
     const { lead_status } = req.body;
 
-    console.log("Update Detail Lead Status - Lead ID:", leadId);
     // ✅ Allowed referral lead statuses
     const allowedStatuses = [
       "SUBMITTED",
@@ -497,14 +496,6 @@ export const updateDetailLeadStatus = async (req, res) => {
       "COMPLETED",
       "REJECTED",
     ];
-
-    // // 🔐 Role validation
-    // if (!rmId || role !== "RM") {
-    //   return res.status(403).json({
-    //     success: false,
-    //     message: "Access denied",
-    //   });
-    // }
 
     // 📌 Lead ID validation
     if (!leadId) {
