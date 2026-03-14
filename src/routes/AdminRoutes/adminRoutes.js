@@ -22,8 +22,10 @@ import {
   addRoleUser,
   getCibilRequests,
   getAllDetailLeads,
+  exportDetailLeads,
   getAllReferralLeads,
   getAllCarrerApplication,
+  updateDetailLead
 } from "../../controllers/AdminController/adminController.js";
 
 import { uploadCSV } from "../../middleware/uploadCSVMiddleware.js";
@@ -80,7 +82,8 @@ router.post("/upload-detail-leads-csv", authenticateToken, uploadCSV.single("fil
 router.get("/get-cibil-request", authenticateToken, requireAdmin, getCibilRequests);
 
 router.get("/get-all-detail-leads", authenticateToken, requireAdmin, getAllDetailLeads);
-
+router.get("/get-all-detail-leads/export", authenticateToken, requireAdmin, exportDetailLeads);
+router.put("/get-all-detail-leads/:id", authenticateToken, requireAdmin, updateDetailLead);
 router.get("/get-all-referral-leads", authenticateToken, requireAdmin, getAllReferralLeads);
 
 export default router;

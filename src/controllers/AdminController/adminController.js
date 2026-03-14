@@ -1,5 +1,6 @@
 import pool from "../../config/db.js";
 import bcrypt from "bcrypt";
+import { Parser } from "json2csv";
 
 // 🔹 GET DSA LIST
 export const getDSAList = async (req, res) => {
@@ -96,21 +97,21 @@ export const getRoleList = async (req, res) => {
 
   try {
     const query = `
-      SELECT 
-        id,
-        name,
-        email,
-        mobile,
-        city,
-        date_joined,
-        updated_at,
-        role,
-        department,
-        sub_category
-      FROM tbl_registeredusers
-      WHERE role <> 'DSA'
-      ORDER BY id ASC;
-    `;
+  SELECT 
+    id,
+    name,
+    email,
+    mobile,
+    city,
+    date_joined,
+    updated_at,
+    role,
+    department,
+    sub_category
+  FROM tbl_registeredusers
+  WHERE role IN ('RM', 'PP', 'HR', 'DIRECTOR', 'DEPARTMENTHEAD', 'ADMIN')
+  ORDER BY id ASC;
+`;
 
     const { rows } = await pool.query(query);
 
@@ -953,67 +954,49 @@ export const getCibilRequests = async (req, res) => {
 };
 
 // 🔹 GET ALL DETAIL LEADS (ADMIN ONLY) WITH PAGINATION
-// export const getAllDetailLeads = async (req, res) => {
-//   try {
-//     const role = req.user?.role;
-
-//     if (role !== "ADMIN") {
-//       return res.status(403).json({
-//         success: false,
-//         message: "Access denied.",
-//       });
-//     }
-
-//     // 🔹 Pagination params
-//     const page = Math.max(parseInt(req.query.page) || 1, 1);
-//     const limit = Math.min(parseInt(req.query.limit) || 10, 5000);
-//     const offset = (page - 1) * limit;
-
-//     // 🔹 Total count (fast)
-//     const countQuery = `SELECT COUNT(*) FROM tbl_detail_leads;`;
-//     const countResult = await pool.query(countQuery);
-//     const totalCount = parseInt(countResult.rows[0].count);
-
-//     // 🔹 Paged data
-//     const dataQuery = `
-//       SELECT *
-//       FROM tbl_detail_leads
-//       ORDER BY id DESC
-//       LIMIT $1 OFFSET $2;
-//     `;
-
-//     const { rows } = await pool.query(dataQuery, [limit, offset]);
-
-//     return res.json({
-//       success: true,
-//       page,
-//       limit,
-//       total_count: totalCount,
-//       total_pages: Math.ceil(totalCount / limit),
-//       count: rows.length,
-//       detail_leads: rows,
-//     });
-//   } catch (error) {
-//     console.error("Get All Detail Leads Error:", error);
-//     return res.status(500).json({
-//       success: false,
-//       message: "Internal server error",
-//     });
-//   }
-// };
-
-// 🔹 EXPORT ALL DETAIL LEADS (ADMIN ONLY)
 export const getAllDetailLeads = async (req, res) => {
   try {
-    const role = req.user?.role;
+    // 🔹 Pagination params
+    const page = Math.max(parseInt(req.query.page) || 1, 1);
+    const limit = Math.min(parseInt(req.query.limit) || 10, 5000);
+    const offset = (page - 1) * limit;
 
-    if (role !== "ADMIN") {
-      return res.status(403).json({
-        success: false,
-        message: "Access denied.",
-      });
-    }
+    // 🔹 Total count (fast)
+    const countQuery = `SELECT COUNT(*) FROM tbl_detail_leads;`;
+    const countResult = await pool.query(countQuery);
+    const totalCount = parseInt(countResult.rows[0].count);
 
+    // 🔹 Paged data
+    const dataQuery = `
+      SELECT *
+      FROM tbl_detail_leads
+      ORDER BY id DESC
+      LIMIT $1 OFFSET $2;
+    `;
+
+    const { rows } = await pool.query(dataQuery, [limit, offset]);
+
+    return res.json({
+      success: true,
+      page,
+      limit,
+      total_count: totalCount,
+      total_pages: Math.ceil(totalCount / limit),
+      count: rows.length,
+      detail_leads: rows,
+    });
+  } catch (error) {
+    console.error("Get All Detail Leads Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+// 🔹 EXPORT ALL DETAIL LEADS (ADMIN ONLY)
+export const exportDetailLeads = async (req, res) => {
+  try {
     const query = `
       SELECT *
       FROM tbl_detail_leads
@@ -1022,13 +1005,92 @@ export const getAllDetailLeads = async (req, res) => {
 
     const { rows } = await pool.query(query);
 
-    return res.json({
-      success: true,
-      count: rows.length,
-      detail_leads: rows,
-    });
+    if (!rows.length) {
+      return res.status(404).json({
+        success: false,
+        message: "No data found",
+      });
+    }
+
+    // Convert JSON to CSV
+    const json2csvParser = new Parser();
+    const csv = json2csvParser.parse(rows);
+
+    // Set headers for CSV download
+    res.header("Content-Type", "text/csv");
+    res.attachment("detail_leads.csv");
+
+    return res.send(csv);
+
   } catch (error) {
     console.error("Export Detail Leads Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+// EDIT DETAIL LEAD FIELDS
+export const updateDetailLead = async (req, res) => {
+  try {
+    const { id } = req.params; // id used only for finding record
+
+    if (!id) {
+      return res.status(400).json({
+        success: false,
+        message: "Lead id is required",
+      });
+    }
+
+    const updates = req.body;
+
+    // Prevent id update
+    if (updates.id) {
+      delete updates.id;
+    }
+
+    const fields = Object.keys(updates);
+
+    if (fields.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "No fields provided to update",
+      });
+    }
+
+    // Build dynamic query
+    const setClause = fields
+      .map((field, index) => `${field} = $${index + 1}`)
+      .join(", ");
+
+    const values = Object.values(updates);
+    // console.log("The value is:", values);
+
+    const query = `
+      UPDATE tbl_detail_leads
+      SET ${setClause}
+      WHERE id = $${fields.length + 1}
+      RETURNING *;
+    `;
+
+    const { rows } = await pool.query(query, [...values, id]);
+    // console.log("Query after inserting :", rows);
+
+    if (rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Lead not found",
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: "Lead updated successfully",
+      detail_lead: rows[0],
+    });
+  } catch (error) {
+    console.error("Update Detail Lead Error:", error);
     return res.status(500).json({
       success: false,
       message: "Internal server error",
