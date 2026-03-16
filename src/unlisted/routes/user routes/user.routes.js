@@ -1,7 +1,4 @@
 import express from "express";
-
-
-// Controllers
 import userDashboard from "../../controllers/userController/userDashboard.controller.js";
 import userPortfolio from "../../controllers/userController/userPortfolio.controller.js";
 import userTransactions from "../../controllers/userController/userTransaction.controller.js";
@@ -9,21 +6,17 @@ import filterTransactions from "../../controllers/userController/userTransaction
 import getUserShares from "../../controllers/userController/userShares.controller.js";
 import { authenticateToken } from "../../../middleware/authMiddleware.js";
 import { requireDsaAndCustomer } from "../../../middleware/roleMiddleware.js";
-
 import {
   getUserProfile,
   updateUserProfile,
-  changePassword,
-  deleteAccount,
+  changePassword
 } from "../../controllers/userController/userProfile.controller.js";
-
 import {
   verifyPanAndUpdateProfile,
   verifyBankPennyDrop,
   generateAadhaarOtp,
   verifyAadhaarOtp,
 } from "../../../controllers/DsaController/dsaController.js";
-
 import { addDematAccount } from "../../controllers/userController/demat.js";
 
 const router = express.Router();
@@ -55,7 +48,7 @@ router.get("/shares", getUserShares);
 router.get("/profile", getUserProfile);
 router.put("/updateprofile", updateUserProfile);
 router.put("/change-password", changePassword);
-router.delete("/delete-account", deleteAccount);
+// router.delete("/delete-account", deleteAccount);
 
 // ==========================
 // DEMAT
