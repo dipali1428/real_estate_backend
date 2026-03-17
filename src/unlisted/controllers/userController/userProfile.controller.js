@@ -9,7 +9,7 @@ export const getUserProfile = async (req, res) => {
     const userId = req.user.id;
 
     const {rows} = await pool.query (
-      `SELECT id, name, email
+      `SELECT id, name, email,mobile
        FROM tbl_registeredusers
        WHERE id = $1`,
       [userId]

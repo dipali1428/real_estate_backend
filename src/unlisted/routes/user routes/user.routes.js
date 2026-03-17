@@ -5,7 +5,7 @@ import userTransactions from "../../controllers/userController/userTransaction.c
 import filterTransactions from "../../controllers/userController/userTransactionsFilter.controller.js";
 import getUserShares from "../../controllers/userController/userShares.controller.js";
 import { authenticateToken } from "../../../middleware/authMiddleware.js";
-import { requireDsaAndCustomer } from "../../../middleware/roleMiddleware.js";
+import { requireDsaAndCustomer, requireUnlistedUser } from "../../../middleware/roleMiddleware.js";
 import {
   getUserProfile,
   updateUserProfile,
@@ -18,6 +18,7 @@ import {
   verifyAadhaarOtp,
 } from "../../../controllers/DsaController/dsaController.js";
 import { addDematAccount } from "../../controllers/userController/demat.js";
+import createGoal from "../../../customer/controllers/goalplanner/createGoal.js";
 
 const router = express.Router();
 
@@ -58,6 +59,7 @@ router.post("/verify-pan", authenticateToken, requireDsaAndCustomer, verifyPanAn
 router.post("/verify-bank", authenticateToken, requireDsaAndCustomer, verifyBankPennyDrop);
 router.post("/aadhaar/generate-otp", authenticateToken, requireDsaAndCustomer, generateAadhaarOtp);
 router.post("/aadhaar/verify-otp", authenticateToken, requireDsaAndCustomer, verifyAadhaarOtp);
+router.post("/create-goal",authenticateToken, requireUnlistedUser,createGoal)
 
 // ==========================
 // LOGOUT
