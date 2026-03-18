@@ -1,4 +1,3 @@
-
 import pool from '../../../config/db.js';
 
 export const createGoal = async (req, res) => {
@@ -10,10 +9,10 @@ export const createGoal = async (req, res) => {
       target_amount,
       target_years,
       expected_return,
-      current_savings
+      current_savings,
     } = req.body;
 
-    const result = await pool.query(
+    const result = await pool.query (
       `INSERT INTO tbl_goals
       (user_id, goal_name, target_amount, target_years, expected_return, current_savings)
       VALUES ($1, $2, $3, $4, $5, $6)
@@ -24,21 +23,20 @@ export const createGoal = async (req, res) => {
         target_amount,
         target_years,
         expected_return,
-        current_savings || 0
+        current_savings || 0,
       ]
     );
 
-    res.status(201).json({
+    res.status (201).json ({
       success: true,
-      data: result.rows[0]
+      data: result.rows[0],
     });
-
   } catch (error) {
-    console.error("Create Goal Error:", error);
+    console.error ('Create Goal Error:', error);
 
-    res.status(500).json({
+    res.status (500).json ({
       success: false,
-      message: "Failed to create goal"
+      message: 'Failed to create goal',
     });
   }
 };

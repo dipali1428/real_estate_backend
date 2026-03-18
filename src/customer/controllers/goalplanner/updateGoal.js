@@ -1,13 +1,7 @@
 import pool from '../../../config/db.js';
-
-/* ===============================
-   UPDATE GOAL
-================================= */
-
 export const updateGoal = async (req, res) => {
   try {
     const { goal_id } = req.params;
-
     const {
       goal_name,
       target_amount,

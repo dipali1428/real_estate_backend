@@ -5,7 +5,8 @@ import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { getFinancialYear } from "../../utils/generateFinancialYear.js";
 import { getSubCategoryPrefix } from "../../utils/generateFinancialYear.js";
-// import client from "../../lib/twilio.js";
+// const otpStore = new Map(); 
+// import { resend } from "../config/resend.js";
 
 import { compressAndUploadToS3, uploadProfileImageToS3 } from "../../middleware/uploadAndCompress.js";
 import { getSandboxToken } from "../../services/sandboxAuth.js";
@@ -163,7 +164,9 @@ export const updateProfile = async (req, res) => {
 //     const userId = req.user.id;
 
 //     const userResult = await pool.query(
-//       `SELECT email, email_verified FROM tbl_registeredusers WHERE id = $1`,
+//       `SELECT id, name, email, email_verified 
+//        FROM tbl_registeredusers 
+//        WHERE id = $1`,
 //       [userId]
 //     );
 
@@ -175,13 +178,72 @@ export const updateProfile = async (req, res) => {
 //     if (user.email_verified)
 //       return res.status(400).json({ message: "Email already verified" });
 
-//     // Send OTP via Twilio Verify
-//     await client.verify.v2
-//       .services(process.env.TWILIO_VERIFY_SERVICE_SID)
-//       .verifications.create({
-//         to: user.email,
-//         channel: "email",
-//       });
+//     // Generate OTP
+//     const otp = Math.floor(100000 + Math.random() * 900000).toString();
+
+//     // Save OTP for 5 minutes
+//     otpStore.set(userId, {
+//       otp,
+//       expiresAt: Date.now() + 5 * 60 * 1000,
+//     });
+
+//     // Send email using Resend
+//     await resend.emails.send({
+//       from: "Infinity Arthvishva <no-reply@infinityarthvishva.com>",
+//       to: user.email,
+//       subject: "Your Email Verification OTP – Infinity Arthvishva",
+//       html: `
+//       <div style="font-family: Arial, sans-serif; background:#f5f7fb; padding:30px;">
+//         <div style="max-width:600px;margin:auto;background:white;border-radius:10px;overflow:hidden;box-shadow:0 5px 20px rgba(0,0,0,0.08);">
+
+//           <div style="text-align:center;padding:20px;">
+//             <img src="https://www.infinityarthvishva.com/logo.png" style="width:140px"/>
+//           </div>
+
+//           <div style="background:linear-gradient(90deg,#2076C7,#1CADA3);padding:18px;color:white;">
+//             <h2 style="margin:0;font-size:20px;">Email Verification OTP</h2>
+//           </div>
+
+//           <div style="padding:30px;color:#333;line-height:1.6;">
+//             <p>Dear <b>${user.name}</b>,</p>
+
+//             <p>
+//             Please use the following One-Time Password (OTP) to verify your email
+//             address for your <b>Infinity Arthvishva</b> account.
+//             </p>
+
+//             <div style="text-align:center;margin:25px 0;">
+//               <span style="font-size:34px;font-weight:bold;letter-spacing:8px;color:#2076C7;">
+//                 ${otp}
+//               </span>
+//             </div>
+
+//             <p style="font-size:14px;color:#666;">
+//             This OTP will expire in <b>5 minutes</b>. For security reasons,
+//             please do not share this OTP with anyone.
+//             </p>
+
+//             <hr style="margin:25px 0;border:none;border-top:1px solid #eee;"/>
+
+//             <p style="font-size:14px;">
+//               📧 info@infinityarthvishva.com<br/>
+//               📞 1800 532 7600<br/>
+//               🌐 www.infinityarthvishva.com
+//             </p>
+
+//             <p style="margin-top:20px;">
+//               Regards,<br/>
+//               <b>Team Infinity Arthvishva</b>
+//             </p>
+
+//             <small style="color:#888;font-size:12px;">
+//               This is an automated email. Please do not reply.
+//             </small>
+//           </div>
+//         </div>
+//       </div>
+//       `,
+//     });
 
 //     return res.status(200).json({
 //       message: "OTP sent to your email successfully",
@@ -201,38 +263,28 @@ export const updateProfile = async (req, res) => {
 //     if (!otp)
 //       return res.status(400).json({ message: "OTP is required" });
 
-//     const userResult = await pool.query(
-//       `SELECT email FROM tbl_registeredusers WHERE id = $1`,
-//       [userId]
-//     );
+//     const record = otpStore.get(userId);
 
-//     if (userResult.rowCount === 0)
-//       return res.status(404).json({ message: "User not found" });
+//     if (!record)
+//       return res.status(400).json({ message: "OTP not found. Please request again." });
 
-//     const user = userResult.rows[0];
+//     if (Date.now() > record.expiresAt)
+//       return res.status(400).json({ message: "OTP expired. Please request a new one." });
 
-//     // Verify OTP with Twilio
-//     const verificationCheck = await client.verify.v2
-//       .services(process.env.TWILIO_VERIFY_SERVICE_SID)
-//       .verificationChecks.create({
-//         to: user.email,
-//         code: otp,
-//       });
+//     if (record.otp !== otp)
+//       return res.status(400).json({ message: "Invalid OTP" });
 
-//     if (verificationCheck.status !== "approved") {
-//       return res.status(400).json({ message: "Invalid or expired OTP" });
-//     }
-
-//     // Update email_verified status
+//     // Update email verified
 //     await pool.query(
-//       `
-//       UPDATE tbl_registeredusers
-//       SET email_verified = TRUE,
-//           updated_at = CURRENT_TIMESTAMP
-//       WHERE id = $1
-//       `,
+//       `UPDATE tbl_registeredusers
+//        SET email_verified = TRUE,
+//            updated_at = CURRENT_TIMESTAMP
+//        WHERE id = $1`,
 //       [userId]
 //     );
+
+//     // Remove OTP
+//     otpStore.delete(userId);
 
 //     return res.status(200).json({
 //       message: "Email verified successfully",
@@ -511,11 +563,15 @@ export const createDetailLead = async (req, res) => {
 
     const seqRes = await pool.query(
       `
-      SELECT COUNT(*) + 1 AS seq
-      FROM tbl_detail_leads
-      WHERE sub_category = $1 
-        AND detail_lead_id LIKE $2
-      `,
+  SELECT COALESCE(
+    MAX(
+      CAST(SPLIT_PART(detail_lead_id, '/', 3) AS INTEGER)
+    ), 0
+  ) + 1 AS seq
+  FROM tbl_detail_leads
+  WHERE sub_category = $1
+  AND detail_lead_id LIKE $2
+  `,
       [sub_category, likePattern],
     );
 

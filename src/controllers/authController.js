@@ -616,7 +616,7 @@ export const sendLoginOtp = async (req, res) => {
   // 🔐 Store in memory for 1 minute
   otpStore.set(identifier, {
     verifyId,
-    expiresAt: Date.now() + 60 * 1000,
+    expiresAt: Date.now() + 2 * 60 * 1000,
   });
 
   return res.json({

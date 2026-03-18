@@ -4,7 +4,7 @@ export const getGoals = async (req, res) => {
   try {
     const user_id = req.user.id;
 
-    const { rows } = await pool.query(
+    const {rows} = await pool.query (
       `SELECT *
        FROM tbl_goals
        WHERE user_id = $1
@@ -12,17 +12,16 @@ export const getGoals = async (req, res) => {
       [user_id]
     );
 
-    res.status(200).json({
+    res.status (200).json ({
       success: true,
-      data: rows
+      data: rows,
     });
-
   } catch (error) {
-    console.error("Get Goals Error:", error);
+    console.error ('Get Goals Error:', error);
 
-    res.status(500).json({
+    res.status (500).json ({
       success: false,
-      message: "Failed to fetch goals"
+      message: 'Failed to fetch goals',
     });
   }
 };
