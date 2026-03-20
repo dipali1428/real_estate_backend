@@ -463,7 +463,7 @@ export const createReferralLead = async (req, res) => {
       ],
     );
     // const lead = result.rows[0];
-    
+
     // await sendPushToUser({
     //   userId: lead.rm_id, // RM who owns the DSA
     //   title: "New Lead Assigned",
@@ -1089,7 +1089,9 @@ export const refreshToken = async (req, res) => {
     return res.status(200).json({
       message: "Token refreshed successfully.",
       token: newToken,
-      version: appVersions,
+      version: '1.0.0',
+      android_version: appVersions.rows[0].android_app_version,
+      ios_version: appVersions.rows[0].ios_app_version,
     });
 
   } catch (err) {
