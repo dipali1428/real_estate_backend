@@ -26,6 +26,7 @@ export const getReferralLeads = async (req, res) => {
         rl.notes,
         rl.status,
         rl.referral_lead_status,
+        rl.rejection_note,
         rl.created_at,
 
         -- 🔹 DSA DETAILS
@@ -68,14 +69,14 @@ export const getReferralLeads = async (req, res) => {
     });
   }
 };
-
+  
 // 🔹 UPDATE REFERRAL LEAD STATUS (RM ONLY)
 export const updateReferralLeadStatus = async (req, res) => {
   try {
     const rmId = req.user?.id;
     const role = req.user?.role;
     const { leadId } = req.params;
-    const { referral_lead_status } = req.body;
+    const { referral_lead_status, rejection_note } = req.body;
 
     if (!rmId || role !== "RM") {
       return res.status(403).json({
@@ -107,19 +108,29 @@ export const updateReferralLeadStatus = async (req, res) => {
       });
     }
 
-    const query = `
-      UPDATE tbl_referral_leads rl
-      SET referral_lead_status = $1
-      WHERE rl.id = $2
-        AND rl.assigned_rm_id = $3
-      RETURNING 
-        rl.id,
-        rl.ref_id,
-        rl.referral_lead_status;
-    `;
+    // If rejected → rejection note mandatory
+    if (referral_lead_status === "REJECTED" && !rejection_note) {
+      return res.status(400).json({
+        success: false,
+        message: "Rejection note is required when rejecting a lead",
+      });
+    }
+
+    const query = ` UPDATE tbl_referral_leads
+                    SET 
+                    referral_lead_status = $1,
+                    rejection_note = $2
+                    WHERE id = $3
+                    AND assigned_rm_id = $4
+                    RETURNING id, ref_id, referral_lead_status, rejection_note;
+                  `;
+
+    const rejectionNoteValue =
+      referral_lead_status === "REJECTED" ? rejection_note : null;
 
     const { rows } = await pool.query(query, [
       referral_lead_status,
+      rejectionNoteValue,
       leadId,
       rmId,
     ]);
@@ -190,8 +201,12 @@ export const getIncomingAssignedLeads = async (req, res) => {
         rl.department,
         rl.sub_category,
         rl.status,
+        rl.rejection_note,
         rl.referral_lead_status,
         rl.created_at,
+
+        rm.name AS rm_name,
+        rm.mobile AS rm_mobile,
 
         -- 🔹 DSA DETAILS
         dsa.id     AS dsa_id,
@@ -199,11 +214,13 @@ export const getIncomingAssignedLeads = async (req, res) => {
         dsa.adv_id AS dsa_adv_id,
         dsa.mobile AS dsa_mobile
     
-
       FROM tbl_referral_leads rl
 
       JOIN tbl_registeredusers dsa
         ON dsa.id = rl.dsa_id
+
+      JOIN tbl_registeredusers rm
+        ON rm.id = rl.assigned_rm_id 
 
       WHERE
         rl.assigned_rm_id = $1
@@ -493,6 +510,7 @@ export const updateDetailLeadStatus = async (req, res) => {
       "SUBMITTED",
       "IN_PROGRESS",
       "FOLLOW_UP",
+      "SANCTIONED",
       "COMPLETED",
       "REJECTED",
     ];

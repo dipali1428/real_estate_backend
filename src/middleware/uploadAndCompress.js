@@ -86,3 +86,5 @@ export const uploadProfileImageToS3 = async (file, userId) => {
   };
 };
    
+// For Tds Excel Upload
+export const uploadExcelMiddleware = upload.single("file");
