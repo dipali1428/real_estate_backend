@@ -3,10 +3,13 @@ import pool from "../../config/db.js";
 import { s3 } from "../../config/s3.js";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
+import { Resend } from "resend";
 import { getFinancialYear } from "../../utils/generateFinancialYear.js";
 import { getSubCategoryPrefix } from "../../utils/generateFinancialYear.js";
-// const otpStore = new Map(); 
-// import { resend } from "../config/resend.js";
+// import { sendPushToUser } from "../../services/notificationService.js"
+
+const otpStore = new Map();
+const resend = new Resend(process.env.RESEND_API_KEY);
 
 import { compressAndUploadToS3, uploadProfileImageToS3 } from "../../middleware/uploadAndCompress.js";
 import { getSandboxToken } from "../../services/sandboxAuth.js";
@@ -20,7 +23,7 @@ export const getProfile = async (req, res) => {
       return res.status(400).json({ message: "User ID missing in token." });
 
     const query = `
-      SELECT id, adv_id, name, email, mobile, pan, pan_verified, state, city, head, category, date_joined , entity_type
+      SELECT id, adv_id, name, email, mobile, pan, pan_verified, email_verified, state, city, head, category, date_joined , entity_type
       FROM tbl_registeredusers
       WHERE id = $1
       LIMIT 1;
@@ -158,142 +161,142 @@ export const updateProfile = async (req, res) => {
   }
 };
 
-// ! SEND EMAIL OTP NOT WORKING
-// export const sendEmailOtp = async (req, res) => {
-//   try {
-//     const userId = req.user.id;
+// 🔹 SEND EMAIL OTP NOT WORKING
+export const sendEmailOtp = async (req, res) => {
+  try {
+    const userId = req.user.id;
 
-//     const userResult = await pool.query(
-//       `SELECT id, name, email, email_verified 
-//        FROM tbl_registeredusers 
-//        WHERE id = $1`,
-//       [userId]
-//     );
+    const userResult = await pool.query(
+      `SELECT id, name, email, email_verified 
+       FROM tbl_registeredusers 
+       WHERE id = $1`,
+      [userId]
+    );
 
-//     if (userResult.rowCount === 0)
-//       return res.status(404).json({ message: "User not found" });
+    if (userResult.rowCount === 0)
+      return res.status(404).json({ message: "User not found" });
 
-//     const user = userResult.rows[0];
+    const user = userResult.rows[0];
 
-//     if (user.email_verified)
-//       return res.status(400).json({ message: "Email already verified" });
+    if (user.email_verified)
+      return res.status(400).json({ message: "Email already verified" });
 
-//     // Generate OTP
-//     const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    // Generate OTP
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
 
-//     // Save OTP for 5 minutes
-//     otpStore.set(userId, {
-//       otp,
-//       expiresAt: Date.now() + 5 * 60 * 1000,
-//     });
+    // Save OTP for 5 minutes
+    otpStore.set(userId, {
+      otp,
+      expiresAt: Date.now() + 5 * 60 * 1000,
+    });
 
-//     // Send email using Resend
-//     await resend.emails.send({
-//       from: "Infinity Arthvishva <no-reply@infinityarthvishva.com>",
-//       to: user.email,
-//       subject: "Your Email Verification OTP – Infinity Arthvishva",
-//       html: `
-//       <div style="font-family: Arial, sans-serif; background:#f5f7fb; padding:30px;">
-//         <div style="max-width:600px;margin:auto;background:white;border-radius:10px;overflow:hidden;box-shadow:0 5px 20px rgba(0,0,0,0.08);">
+    // Send email using Resend
+    await resend.emails.send({
+      from: "Infinity Arthvishva <no-reply@infinityarthvishva.com>",
+      to: user.email,
+      subject: "Your Email Verification OTP – Infinity Arthvishva",
+      html: `
+      <div style="font-family: Arial, sans-serif; background:#f5f7fb; padding:30px;">
+        <div style="max-width:700px;margin:auto;background:white;border-radius:10px;overflow:hidden;box-shadow:0 5px 20px rgba(0,0,0,0.08);">
 
-//           <div style="text-align:center;padding:20px;">
-//             <img src="https://www.infinityarthvishva.com/logo.png" style="width:140px"/>
-//           </div>
+          <div style="text-align:center;padding:20px;">
+            <img src="https://www.infinityarthvishva.com/logo.png" style="width:140px"/>
+          </div>
 
-//           <div style="background:linear-gradient(90deg,#2076C7,#1CADA3);padding:18px;color:white;">
-//             <h2 style="margin:0;font-size:20px;">Email Verification OTP</h2>
-//           </div>
+          <div style="background:linear-gradient(90deg,#2076C7,#1CADA3);padding:18px;color:white;">
+            <h2 style="margin:0;font-size:20px;">Email Verification OTP</h2>
+          </div>
 
-//           <div style="padding:30px;color:#333;line-height:1.6;">
-//             <p>Dear <b>${user.name}</b>,</p>
+          <div style="padding:30px;color:#333;line-height:1.6;">
+            <p>Dear <b>${user.name}</b>,</p>
 
-//             <p>
-//             Please use the following One-Time Password (OTP) to verify your email
-//             address for your <b>Infinity Arthvishva</b> account.
-//             </p>
+            <p>
+            Please use the following One-Time Password (OTP) to verify your email
+            address for your <b>Infinity Arthvishva</b> account.
+            </p>
 
-//             <div style="text-align:center;margin:25px 0;">
-//               <span style="font-size:34px;font-weight:bold;letter-spacing:8px;color:#2076C7;">
-//                 ${otp}
-//               </span>
-//             </div>
+            <div style="text-align:center;margin:25px 0;">
+              <span style="font-size:34px;font-weight:bold;letter-spacing:8px;color:#2076C7;">
+                ${otp}
+              </span>
+            </div>
 
-//             <p style="font-size:14px;color:#666;">
-//             This OTP will expire in <b>5 minutes</b>. For security reasons,
-//             please do not share this OTP with anyone.
-//             </p>
+            <p style="font-size:14px;color:#666;">
+            This OTP will expire in <b>5 minutes</b>. For security reasons,
+            please do not share this OTP with anyone.
+            </p>
 
-//             <hr style="margin:25px 0;border:none;border-top:1px solid #eee;"/>
+            <hr style="margin:25px 0;border:none;border-top:1px solid #eee;"/>
 
-//             <p style="font-size:14px;">
-//               📧 info@infinityarthvishva.com<br/>
-//               📞 1800 532 7600<br/>
-//               🌐 www.infinityarthvishva.com
-//             </p>
+            <p style="font-size:14px;">
+              📧 info@infinityarthvishva.com<br/>
+              📞 1800 532 7600<br/>
+              🌐 www.infinityarthvishva.com
+            </p>
 
-//             <p style="margin-top:20px;">
-//               Regards,<br/>
-//               <b>Team Infinity Arthvishva</b>
-//             </p>
+            <p style="margin-top:20px;">
+              Regards,<br/>
+              <b>Team Infinity Arthvishva</b>
+            </p>
 
-//             <small style="color:#888;font-size:12px;">
-//               This is an automated email. Please do not reply.
-//             </small>
-//           </div>
-//         </div>
-//       </div>
-//       `,
-//     });
+            <small style="color:#888;font-size:12px;">
+              This is an automated email. Please do not reply.
+            </small>
+          </div>
+        </div>
+      </div>
+      `,
+    });
 
-//     return res.status(200).json({
-//       message: "OTP sent to your email successfully",
-//     });
-//   } catch (error) {
-//     console.error("Send Email OTP Error:", error);
-//     return res.status(500).json({ message: "Failed to send OTP" });
-//   }
-// };
+    return res.status(200).json({
+      message: "OTP sent to your email successfully",
+    });
+  } catch (error) {
+    console.error("Send Email OTP Error:", error);
+    return res.status(500).json({ message: "Failed to send OTP" });
+  }
+};
 
-// ! VERIFY EMAIL OTP NOT WORKING
-// export const verifyEmailOtp = async (req, res) => {
-//   try {
-//     const userId = req.user.id;
-//     const { otp } = req.body;
+//  VERIFY EMAIL OTP NOT WORKING
+export const verifyEmailOtp = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { otp } = req.body;
 
-//     if (!otp)
-//       return res.status(400).json({ message: "OTP is required" });
+    if (!otp)
+      return res.status(400).json({ message: "OTP is required" });
 
-//     const record = otpStore.get(userId);
+    const record = otpStore.get(userId);
 
-//     if (!record)
-//       return res.status(400).json({ message: "OTP not found. Please request again." });
+    if (!record)
+      return res.status(400).json({ message: "OTP not found. Please request again." });
 
-//     if (Date.now() > record.expiresAt)
-//       return res.status(400).json({ message: "OTP expired. Please request a new one." });
+    if (Date.now() > record.expiresAt)
+      return res.status(400).json({ message: "OTP expired. Please request a new one." });
 
-//     if (record.otp !== otp)
-//       return res.status(400).json({ message: "Invalid OTP" });
+    if (record.otp !== otp)
+      return res.status(400).json({ message: "Invalid OTP" });
 
-//     // Update email verified
-//     await pool.query(
-//       `UPDATE tbl_registeredusers
-//        SET email_verified = TRUE,
-//            updated_at = CURRENT_TIMESTAMP
-//        WHERE id = $1`,
-//       [userId]
-//     );
+    // Update email verified
+    await pool.query(
+      `UPDATE tbl_registeredusers
+       SET email_verified = TRUE,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $1`,
+      [userId]
+    );
 
-//     // Remove OTP
-//     otpStore.delete(userId);
+    // Remove OTP
+    otpStore.delete(userId);
 
-//     return res.status(200).json({
-//       message: "Email verified successfully",
-//     });
-//   } catch (error) {
-//     console.error("Verify Email OTP Error:", error);
-//     return res.status(500).json({ message: "OTP verification failed" });
-//   }
-// };
+    return res.status(200).json({
+      message: "Email verified successfully",
+    });
+  } catch (error) {
+    console.error("Verify Email OTP Error:", error);
+    return res.status(500).json({ message: "OTP verification failed" });
+  }
+};
 
 // 🔹 GET SUBMITTED REFERRAL LEADS (DSA ONLY)
 export const getReferralLeads = async (req, res) => {
@@ -314,6 +317,7 @@ export const getReferralLeads = async (req, res) => {
         rl.department,
         rl.sub_category,
         rl.notes,
+        rl.rejection_note,
         rl.referral_lead_status,
         rl.created_at
       FROM tbl_referral_leads rl
@@ -422,9 +426,9 @@ export const createReferralLead = async (req, res) => {
     const departmentHeadId = deptHeadRes.rows[0]?.id || null;
 
     // 4️⃣ Insert Referral Lead
+    // const result =
     await pool.query(
-      `
-      INSERT INTO tbl_referral_leads
+      `INSERT INTO tbl_referral_leads
       (
         dsa_id,
         rm_id,
@@ -442,6 +446,7 @@ export const createReferralLead = async (req, res) => {
       (
         $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11
       )
+      RETURNING id, lead_name, rm_id
       `,
       [
         dsaId,
@@ -457,6 +462,14 @@ export const createReferralLead = async (req, res) => {
         status,
       ],
     );
+    // const lead = result.rows[0];
+    
+    // await sendPushToUser({
+    //   userId: lead.rm_id, // RM who owns the DSA
+    //   title: "New Lead Assigned",
+    //   body: `A new lead ${lead.lead_name} has been created by DSA`,
+    //   type: "lead_created"
+    // });
 
     return res.status(201).json({
       success: true,
@@ -869,8 +882,8 @@ export const uploadDetailLeadDocument = async (req, res) => {
     }
 
     const {
-      id: detailLeadDbId, // INTEGER
-      detail_lead_id: leadCode, // HL/2025-26/0028
+      id: detailLeadDbId,
+      detail_lead_id: leadCode,
       department,
     } = leadRes.rows[0];
 
@@ -888,7 +901,6 @@ export const uploadDetailLeadDocument = async (req, res) => {
         department,
         document_key: meta.key,
       });
-      // console.log("KEYYYYYYY ",fileUrl);
 
       // Insert into DB
       await client.query(
@@ -1072,12 +1084,14 @@ export const refreshToken = async (req, res) => {
       process.env.JWT_SECRET,
       { expiresIn: "30h" },
     );
+    const appVersions = await pool.query("select * from tbl_app_versions");
 
     return res.status(200).json({
       message: "Token refreshed successfully.",
       token: newToken,
-      version: "1.0.0",
+      version: appVersions,
     });
+
   } catch (err) {
     console.error("Refresh Token Error:", err.message);
 
@@ -1167,6 +1181,8 @@ export const verifyPanAndUpdateProfile = async (req, res) => {
       `,
       [formattedName, apiRes.data.pan, userId],
     );
+
+    await checkAndSetKYCComplete(userId);
 
     return res.status(200).json({
       message: "PAN verified successfully.",
@@ -1310,6 +1326,8 @@ export const verifyBankPennyDrop = async (req, res) => {
       `,
       [userId, bank_name, bank_account_number, ifsc_code],
     );
+
+    await checkAndSetKYCComplete(userId);
 
     return res.status(200).json({
       status: "success",
@@ -1501,6 +1519,8 @@ export const verifyAadhaarOtp = async (req, res) => {
     //   }
     // }
 
+    await checkAndSetKYCComplete(userId);
+
     return res.status(200).json({
       status: "success",
       message: "Aadhaar verified successfully",
@@ -1524,7 +1544,7 @@ export const verifyAadhaarOtp = async (req, res) => {
   }
 };
 
-// Verify GST using GSTIN Search API
+// 🔹 Verify GST using GSTIN Search API
 export const verifyGST = async (req, res) => {
   try {
     const userId = req.user?.id;
@@ -1634,7 +1654,7 @@ export const verifyGST = async (req, res) => {
   }
 };
 
-// Verify PAN–Aadhaar Link Status
+// 🔹 Verify PAN–Aadhaar Link Status
 export const verifyPanAadhaarLink = async (req, res) => {
   try {
     const userId = req.user?.id;
@@ -1723,8 +1743,7 @@ export const verifyPanAadhaarLink = async (req, res) => {
     const isLinked = seedingStatus === "y";
 
     // 🔹 Update status in tbl_dsa_kyc
-    await pool.query(
-      `
+    await pool.query(`
       UPDATE tbl_dsa_kyc
       SET pan_aadhaar_linked = $1,
           updated_at = NOW()
@@ -1734,24 +1753,26 @@ export const verifyPanAadhaarLink = async (req, res) => {
     );
 
     // 🔹 Optional: Check if full KYC complete
-    const { rows: kycStatusRows } = await pool.query(
-      `SELECT bank_verified, aadhaar_verified
-       FROM tbl_dsa_kyc WHERE user_id = $1`,
-      [userId]
-    );
+    // const { rows: kycStatusRows } = await pool.query(
+    //   `SELECT bank_verified, aadhaar_verified
+    //    FROM tbl_dsa_kyc WHERE user_id = $1`,
+    //   [userId]
+    // );
 
-    if (kycStatusRows.length) {
-      const { bank_verified, aadhaar_verified } = kycStatusRows[0];
+    // if (kycStatusRows.length) {
+    //   const { bank_verified, aadhaar_verified } = kycStatusRows[0];
 
-      if (bank_verified && aadhaar_verified && pan_verified) {
-        await pool.query(
-          `UPDATE tbl_dsa_kyc
-           SET kyc_completed = true, updated_at = NOW()
-           WHERE user_id = $1`,
-          [userId]
-        );
-      }
-    }
+    //   if (bank_verified && aadhaar_verified && pan_verified) {
+    //     await pool.query(
+    //       `UPDATE tbl_dsa_kyc
+    //        SET kyc_completed = true, updated_at = NOW()
+    //        WHERE user_id = $1`,
+    //       [userId]
+    //     );
+    //   }
+    // }
+
+    await checkAndSetKYCComplete(userId);
 
     return res.status(200).json({
       message: apiRes.data.message,
@@ -1769,6 +1790,97 @@ export const verifyPanAadhaarLink = async (req, res) => {
 
     return res.status(500).json({
       message: "PAN-Aadhaar verification service failed",
+    });
+  }
+};
+
+// 🔹 Helper function to check if all KYC steps are complete and set kyc_completed flag
+const checkAndSetKYCComplete = async (userId) => {
+  try {
+    // Check all required flags from both tables
+    const { rows } = await pool.query(
+      `SELECT 
+        u.pan_verified, 
+        k.bank_verified, 
+        k.aadhaar_verified, 
+        k.pan_aadhaar_linked
+       FROM tbl_registeredusers u
+       LEFT JOIN tbl_dsa_kyc k ON u.id = k.user_id
+       WHERE u.id = $1`,
+      [userId]
+    );
+
+    if (rows.length > 0) {
+      const { pan_verified, bank_verified, aadhaar_verified, pan_aadhaar_linked } = rows[0];
+
+      // Logic: All 4 major milestones must be true
+      if (pan_verified && bank_verified && aadhaar_verified && pan_aadhaar_linked) {
+        await pool.query(
+          `UPDATE tbl_dsa_kyc 
+           SET kyc_completed = true, updated_at = NOW() 
+           WHERE user_id = $1`,
+          [userId]
+        );
+        return true;
+      }
+    }
+    return false;
+  } catch (error) {
+    console.error("Error in checkAndSetKYCComplete:", error);
+  }
+};
+
+// 🔹 GET USER TDS (For Download / View)
+export const getUserTds = async (req, res) => {
+  try {
+
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(400).json({
+        message: "User ID missing in token."
+      });
+    }
+
+    // 🔹 Fetch TDS Data
+    const query = `
+      SELECT
+        id,
+        user_id,
+        adv_id,
+        name,
+        pan,
+        q1_count AS q1,
+        q2_count AS q2,
+        q3_count AS q3,
+        q_total,
+        q1_pdf_url,
+        q2_pdf_url,
+        q3_pdf_url,
+        updated_at
+      FROM tbl_dsa_tds
+      WHERE user_id = $1
+      LIMIT 1
+    `;
+
+    const { rows } = await pool.query(query, [userId]);
+
+    if (rows.length === 0) {
+      return res.status(404).json({
+        message: "TDS data not found."
+      });
+    }
+
+    return res.status(200).json({
+      message: "TDS data fetched successfully.",
+      tds: rows[0]
+    });
+
+  } catch (error) {
+    console.error("Get User TDS Error:", error);
+
+    return res.status(500).json({
+      message: "Internal server error."
     });
   }
 };
