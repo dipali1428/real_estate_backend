@@ -11,3 +11,5 @@ CREATE TABLE tbl_wishlist (
 
     UNIQUE(user_id, product_type, product_id)
 );
+ALTER TABLE tbl_wishlist
+ADD COLUMN product_data JSONB;
