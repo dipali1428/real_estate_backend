@@ -1,16 +1,8 @@
-import userPortfolio from '../../../unlisted/controllers/userController/userPortfolio.controller.js';
+import pool from "../../../config/db.js";
 
 const mainPortfolio = async (req, res) => {
   try {
-    // 🔥 Directly reuse unlisted controller logic
-    // but we need only its data (not response)
-
     const userId = req.user.id;
-
-    // ⚠️ Since your unlisted controller sends response,
-    // we will replicate only calculation part here via DB call
-
-    const pool = (await import('../../../config/db.js')).default;
 
     const query = `
       SELECT
@@ -74,7 +66,6 @@ const mainPortfolio = async (req, res) => {
       holdings
     };
 
-    // 🔒 Future placeholders
     const mutualFunds = null;
     const loans = null;
     const insurance = null;
@@ -99,6 +90,7 @@ const mainPortfolio = async (req, res) => {
 
   } catch (error) {
     console.error("Main portfolio error:", error);
+
     res.status(500).json({
       success: false,
       message: "Failed to fetch portfolio"
