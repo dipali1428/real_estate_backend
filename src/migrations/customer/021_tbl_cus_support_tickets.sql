@@ -16,8 +16,10 @@ CREATE TABLE tbl_cus_support_tickets (
 CREATE INDEX idx_support_ticket_customer_id ON tbl_cus_support_tickets(customer_id);
 CREATE INDEX idx_support_ticket_ticket_id ON tbl_cus_support_tickets(ticket_id);
 CREATE INDEX idx_support_ticket_status ON tbl_cus_support_tickets(status);
-ALTER TABLE tbl_cus_support_tickets
+
+ALTER TABLE tbl_cus_support_tickets     
 ADD CONSTRAINT fk_customer_support_ticket
 FOREIGN KEY (customer_id)
 REFERENCES tbl_registeredusers(id)
 ON DELETE CASCADE;
+

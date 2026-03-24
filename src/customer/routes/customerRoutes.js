@@ -18,14 +18,19 @@ import { getWishlistById } from "../controllers/wishlist/getWishlistById.js";
 import { removeWishlist } from "../controllers/wishlist/removeWishlist.js";
 import { wishlistCount } from "../controllers/wishlist/wishlistCount.js";
 
-// 🔥 Portfolio (ADD THIS)
 import mainPortfolio from "../controllers/portfolio/portfolio.controller.js";
+
 import { createSupportTicket } from '../controllers/support/createTicket.js';
 import { getMyTickets } from '../controllers/support/getMyTickets.js';
 import { getTicketDetails } from '../controllers/support/getTicketDetails.js';
 import { replyTicket } from '../controllers/support/replyTicket.js';
 import { closeTicket } from '../controllers/support/closeTicket.js';
 import { getSupportCategories } from '../controllers/support/getSupportCategories.js';
+
+import { getOverallReports } from "../controllers/reports/getOverallReports.js";
+import { getProductSummary } from "../controllers/reports/getProductSummary.js";
+import { getRecentInvestments } from "../controllers/reports/getRecentInvestments.js";
+import { getPortfolioDistribution } from "../controllers/reports/getPortfolioDistribution.js";
 
 const router = express.Router();
 
@@ -54,7 +59,14 @@ router.get("/wishlist-count", authenticateToken, requireUnlistedUser, wishlistCo
 ================================ */
 router.get("/portfolio", authenticateToken, requireUnlistedUser,mainPortfolio);
 
-/* ================= TICKET ROUTES ================= */
+/* ================= REPORT ROUTES ================= */
+router.get("/reports/overview", authenticateToken, requireUnlistedUser, getOverallReports);
+
+router.get("/reports/product-summary", authenticateToken, requireUnlistedUser, getProductSummary);
+
+router.get("/reports/recent-investments", authenticateToken, requireUnlistedUser, getRecentInvestments);
+
+router.get("/reports/portfolio-distribution", authenticateToken, requireUnlistedUser, getPortfolioDistribution);
 
 /* ================= TICKET ROUTES ================= */
 
