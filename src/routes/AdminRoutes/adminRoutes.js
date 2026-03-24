@@ -25,11 +25,15 @@ import {
   exportDetailLeads,
   getAllReferralLeads,
   getAllCarrerApplication,
-  updateDetailLead
+  updateDetailLead,
+  uploadTdsExcel,
+  downloadTdsExcel,
+  getTdsData
 } from "../../controllers/AdminController/adminController.js";
 
 import { uploadCSV } from "../../middleware/uploadCSVMiddleware.js";
 import { uploadCSVToDB, uploadDetailLeadsCSV } from "../../controllers/AdminController/uploadCSV.js";
+import { uploadExcelMiddleware } from "../../middleware/uploadAndCompress.js";
 
 const router = express.Router();
 
@@ -86,4 +90,7 @@ router.get("/get-all-detail-leads/export", authenticateToken, requireAdmin, expo
 router.put("/get-all-detail-leads/:id", authenticateToken, requireAdmin, updateDetailLead);
 router.get("/get-all-referral-leads", authenticateToken, requireAdmin, getAllReferralLeads);
 
+router.get("/tds/download", authenticateToken, requireAdmin, downloadTdsExcel);
+router.post("/tds/upload", authenticateToken, requireAdmin, uploadExcelMiddleware, uploadTdsExcel);
+router.get("/tds/data", authenticateToken, requireAdmin, getTdsData);
 export default router;

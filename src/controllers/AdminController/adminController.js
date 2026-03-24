@@ -1,6 +1,7 @@
 import pool from "../../config/db.js";
 import bcrypt from "bcrypt";
 import { Parser } from "json2csv";
+import XLSX from "xlsx";
 
 // 🔹 GET DSA LIST
 export const getDSAList = async (req, res) => {
@@ -109,7 +110,7 @@ export const getRoleList = async (req, res) => {
     department,
     sub_category
   FROM tbl_registeredusers
-  WHERE role IN ('RM', 'PP', 'HR', 'DIRECTOR', 'DEPARTMENTHEAD', 'ADMIN')
+  WHERE role IN ('RM', 'PP', 'HR', 'DIRECTOR', 'DEPARTMENTHEAD', 'ADMIN', 'ACCOUNTS', 'BRANCH', 'BRANCHHEAD', 'VP')
   ORDER BY id ASC;
 `;
 
@@ -1211,5 +1212,315 @@ export const getAllCarrerApplication = async (req, res) => {
       success: false,
       message: "Internal server error",
     });
+  }
+};
+
+// Download TDS Data as Excel
+export const downloadTdsExcel = async (req, res) => {
+  try {
+
+    const result = await pool.query(`
+      SELECT
+        id,
+        user_id,
+        adv_id,
+        name,
+        pan,
+        q1_count,
+        q2_count,
+        q3_count,
+        q_total,
+        q1_pdf_url,
+        q2_pdf_url,
+        q3_pdf_url
+      FROM tbl_dsa_tds
+      ORDER BY user_id
+    `);
+
+    const rows = result.rows;
+
+    // ✅ Handle empty data
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({
+        message: "No TDS data found"
+      });
+    }
+
+    // ✅ Format data for Excel (better headers)
+    const formattedData = rows.map(row => ({
+      id: row.id,
+      user_id: row.user_id,
+      adv_id: row.adv_id,
+      name: row.name,
+      pan: row.pan,
+      q1_count: row.q1_count,
+      q2_count: row.q2_count,
+      q3_count: row.q3_count,
+      q_total: row.q_total,
+      q1_pdf_url: row.q1_pdf_url,
+      q2_pdf_url: row.q2_pdf_url,
+      q3_pdf_url: row.q3_pdf_url
+    }));
+
+    // ✅ Create worksheet with proper column order
+    const worksheet = XLSX.utils.json_to_sheet(formattedData, {
+      header: [
+        "id",
+        "user_id",
+        "adv_id",
+        "name",
+        "pan",
+        "q1_count",
+        "q2_count",
+        "q3_count",
+        "q_total",
+        "q1_pdf_url",
+        "q2_pdf_url",
+        "q3_pdf_url"
+      ]
+    });
+
+    // ✅ Auto column width (important UX improvement)
+    const columnWidths = Object.keys(formattedData[0]).map(key => ({
+      wch: Math.max(
+        key.length,
+        ...formattedData.map(row => (row[key] ? row[key].toString().length : 10))
+      )
+    }));
+    worksheet['!cols'] = columnWidths;
+
+    // ✅ Create workbook
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "TDS_DATA");
+
+    // ✅ Generate buffer
+    const buffer = XLSX.write(workbook, {
+      type: "buffer",
+      bookType: "xlsx"
+    });
+
+    // ✅ Set headers
+    res.setHeader(
+      "Content-Disposition",
+      "attachment; filename=tds_data.xlsx"
+    );
+
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
+
+    return res.send(buffer);
+
+  } catch (error) {
+
+    console.error("Download TDS Excel Error:", error);
+
+    return res.status(500).json({
+      message: "Failed to download TDS data"
+    });
+
+  }
+};
+
+// Upload TDS Data from Excel
+export const uploadTdsExcel = async (req, res) => {
+  try {
+
+    if (!req.file) {
+      return res.status(400).json({
+        message: "Excel file required"
+      });
+    }
+
+    const workbook = XLSX.read(req.file.buffer, { type: "buffer" });
+
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+
+    const rows = XLSX.utils.sheet_to_json(sheet);
+
+    let success = 0;
+    let failed = 0;
+
+    for (const row of rows) {
+
+      try {
+
+        const {
+          id,
+          user_id,
+          adv_id,
+          name,
+          pan,
+          q1,
+          q2,
+          q3,
+          q_total,
+          q1_pdf_url,
+          q2_pdf_url,
+          q3_pdf_url
+        } = row;
+
+        if (!user_id) {
+          failed++;
+          continue;
+        }
+
+        await pool.query(
+          `
+          INSERT INTO tbl_dsa_tds
+          (
+            id,
+            user_id,
+            adv_id,
+            name,
+            pan,
+            q1_count,
+            q2_count,
+            q3_count,
+            q_total,
+            q1_pdf_url,
+            q2_pdf_url,
+            q3_pdf_url
+          )
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+
+          ON CONFLICT (user_id)
+          DO UPDATE SET
+            id = EXCLUDED.id,
+            adv_id = EXCLUDED.adv_id,
+            name = EXCLUDED.name,
+            pan = EXCLUDED.pan,
+            q1_count = EXCLUDED.q1_count,
+            q2_count = EXCLUDED.q2_count,
+            q3_count = EXCLUDED.q3_count,
+            q_total = EXCLUDED.q_total,
+            q1_pdf_url = EXCLUDED.q1_pdf_url,
+            q2_pdf_url = EXCLUDED.q2_pdf_url,
+            q3_pdf_url = EXCLUDED.q3_pdf_url,
+            updated_at = CURRENT_TIMESTAMP
+          `,
+          [
+            id,
+            user_id,
+            adv_id,
+            name?.trim(),
+            pan?.trim(),
+            q1 || 0,
+            q2 || 0,
+            q3 || 0,
+            q_total || 0,
+            q1_pdf_url || null,
+            q2_pdf_url || null,
+            q3_pdf_url || null
+          ]
+        );
+
+        success++;
+
+      } catch (err) {
+        console.error("Row failed:", row);
+        failed++;
+      }
+
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "TDS upload completed",
+      inserted: success,
+      failed: failed
+    });
+
+  } catch (error) {
+
+    console.error("TDS Upload Error:", error);
+
+    res.status(500).json({
+      message: "Internal server error"
+    });
+
+  }
+};
+
+export const getTdsData = async (req, res) => {
+  try {
+
+    let { page = 1, limit = 10, search = "" } = req.query;
+
+    page = Number(page);
+    limit = Number(limit);
+    const offset = (page - 1) * limit;
+
+    let values = [];
+    let whereClause = "";
+
+    // ✅ Only apply search if present
+    if (search && search.trim() !== "") {
+      values.push(`%${search}%`);
+      whereClause = `
+        WHERE 
+          name ILIKE $1::text OR 
+          pan ILIKE $1::text OR 
+          adv_id ILIKE $1::text
+      `;
+    }
+
+    // ✅ Data query
+    const dataQuery = `
+      SELECT
+        id,
+        user_id,
+        adv_id,
+        name,
+        pan,
+        q1_count AS q1,
+        q2_count AS q2,
+        q3_count AS q3,
+        q_total,
+        q1_pdf_url,
+        q2_pdf_url,
+        q3_pdf_url,
+        updated_at
+      FROM tbl_dsa_tds
+      ${whereClause}
+      ORDER BY user_id
+      LIMIT $${values.length + 1}
+      OFFSET $${values.length + 2}
+    `;
+
+    values.push(limit, offset);
+
+    const result = await pool.query(dataQuery, values);
+
+    // ✅ Count query
+    let countQuery = `SELECT COUNT(*) FROM tbl_dsa_tds ${whereClause}`;
+
+    const countValues = search && search.trim() !== ""
+      ? [`%${search}%`]
+      : [];
+
+    const countResult = await pool.query(countQuery, countValues);
+
+    const total = Number(countResult.rows[0].count);
+
+    return res.status(200).json({
+      success: true,
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+      data: result.rows
+    });
+
+  } catch (error) {
+
+    console.error("Get TDS Data Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch TDS data"
+    });
+
   }
 };

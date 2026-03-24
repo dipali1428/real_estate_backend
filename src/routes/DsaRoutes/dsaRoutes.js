@@ -22,26 +22,24 @@ import {
   verifyGST,
   verifyPanAadhaarLink,
   getCompletedDetailLeads,
-  // sendEmailOtp,
-  // verifyEmailOtp,
+  sendEmailOtp,
+  verifyEmailOtp,
+  getUserTds,
 } from "../../controllers/DsaController/dsaController.js";
 import { uploadAndCompress, uploadProfileImageMiddleware } from "../../middleware/uploadAndCompress.js";
-import {
-  createSupportTicket,
-  getMyTickets,
-} from "../../controllers/supportController.js";
+import { createSupportTicket, getMyTickets } from "../../controllers/supportController.js";
 
 const router = express.Router();
 
 // ✅ Get & Edit profile
-router.get("/profile", authenticateToken, requireDsaAndCustomer, requireDsa, getProfile);
+router.get("/profile", authenticateToken, requireDsaAndCustomer, getProfile);
 router.put("/profile", authenticateToken, requireDsa, updateProfile);
 router.put("/profile/image", authenticateToken, requireDsaAndCustomer, uploadProfileImageMiddleware, updateProfileImage);
 router.get("/refresh-token", authenticateToken, refreshToken);
 
 // Send OTP for Email Verify
-// router.post("/send-email-otp", authenticateToken, requireDsaAndCustomer, sendEmailOtp);
-// router.post("/verify-email-otp", authenticateToken, requireDsaAndCustomer, verifyEmailOtp);
+router.post("/send-email-otp", authenticateToken, requireDsaAndCustomer, sendEmailOtp);
+router.post("/verify-email-otp", authenticateToken, requireDsaAndCustomer, verifyEmailOtp);
 
 // ✅ Get & Create Referral Lead
 router.post("/create-referral-lead", authenticateToken, requireDsa, createReferralLead);
@@ -71,4 +69,6 @@ router.post("/aadhaar/generate-otp", authenticateToken, requireDsaAndCustomer, g
 router.post("/aadhaar/verify-otp", authenticateToken, requireDsaAndCustomer, verifyAadhaarOtp);
 router.post("/verify-gst", authenticateToken, requireDsaAndCustomer, verifyGST);
 router.post("/verify-pan-aadhaar-link", authenticateToken, requireDsaAndCustomer, verifyPanAadhaarLink);
+
+router.get("/tds", authenticateToken, requireDsa, getUserTds);
 export default router;
