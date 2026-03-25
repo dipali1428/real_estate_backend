@@ -17,8 +17,6 @@ router.post('/enquiries', createEnquiry);
 
 router.get("/graph", getOverallMarketGraph);
 router.get("/:share_id/graph", getSharePriceGraph);
-
-
 // router.get("/companies", getAllCompanies);
 
 router.get("/top-movers", getTopMoversPublic);

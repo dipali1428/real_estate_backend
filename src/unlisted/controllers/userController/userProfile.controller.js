@@ -9,7 +9,7 @@ export const getUserProfile = async (req, res) => {
     const userId = req.user.id;
 
     const {rows} = await pool.query (
-      `SELECT id, name, email
+      `SELECT id, name, email,mobile
        FROM tbl_registeredusers
        WHERE id = $1`,
       [userId]
@@ -197,35 +197,35 @@ export const changePassword = async (req, res) => {
   }
 };
 
-/* ===============================
-   DELETE ACCOUNT
-================================= */
-export const deleteAccount = async (req, res) => {
-  try {
-    const userId = req.user.id;
+// /* ===============================
+//    DELETE ACCOUNT
+// ================================= */
+// export const deleteAccount = async (req, res) => {
+//   try {
+//     const userId = req.user.id;
 
-    const {
-      rowCount,
-    } = await pool.query (`DELETE FROM tbl_registeredusers WHERE id = $1`, [
-      userId,
-    ]);
+//     const {
+//       rowCount,
+//     } = await pool.query (`DELETE FROM tbl_registeredusers WHERE id = $1`, [
+//       userId,
+//     ]);
 
-    if (!rowCount) {
-      return res.status (404).json ({
-        success: false,
-        message: 'User not found',
-      });
-    }
+//     if (!rowCount) {
+//       return res.status (404).json ({
+//         success: false,
+//         message: 'User not found',
+//       });
+//     }
 
-    res.status (200).json ({
-      success: true,
-      message: 'Account deleted successfully',
-    });
-  } catch (error) {
-    console.error ('Delete Account Error:', error);
-    res.status (500).json ({
-      success: false,
-      message: 'Internal server error',
-    });
-  }
-};
+//     res.status (200).json ({
+//       success: true,
+//       message: 'Account deleted successfully',
+//     });
+//   } catch (error) {
+//     console.error ('Delete Account Error:', error);
+//     res.status (500).json ({
+//       success: false,
+//       message: 'Internal server error',
+//     });
+//   }
+// };
