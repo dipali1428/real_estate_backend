@@ -15,4 +15,5 @@ CREATE TABLE
         department_head_id INT REFERENCES tbl_registeredusers (id),
         assigned_rm_id INT REFERENCES tbl_registeredusers (id),
         referral_lead_status VARCHAR(30) DEFAULT 'SUBMITTED',
+        rejection_note TEXT,
     );

@@ -5,18 +5,39 @@ import XLSX from "xlsx";
 
 // 🔹 GET DSA LIST
 export const getDSAList = async (req, res) => {
-  const userRole = req.user?.role;
-
-  // 2. Security Check: Ensure role exists AND matches the required admin value
-  if (!userRole || userRole !== "ADMIN") {
-    return res.status(403).json({
-      success: false,
-      message: "Access denied.",
-    });
-  }
 
   try {
-    const query = `
+    let { page = 1, limit = 10, search = "" } = req.query;
+
+    page = Number(page);
+    limit = Number(limit);
+
+    // 🛡️ Safety checks
+    if (limit > 100) limit = 100;
+    if (limit < 1) limit = 10;
+    if (page < 1) page = 1;
+
+    const offset = (page - 1) * limit;
+
+    let values = [];
+    let whereClause = `WHERE role = 'DSA'`;
+
+    // 🔍 Search filter
+    if (search && search.trim() !== "") {
+      values.push(`%${search}%`);
+
+      whereClause += `
+        AND (
+          name ILIKE $1 OR 
+          adv_id ILIKE $1 OR 
+          email ILIKE $1 OR 
+          mobile ILIKE $1
+        )
+      `;
+    }
+
+    // 📊 Data Query
+    const dataQuery = `
       SELECT 
         id,
         adv_id,
@@ -31,19 +52,41 @@ export const getDSAList = async (req, res) => {
         date_joined,
         updated_at
       FROM tbl_registeredusers
-      WHERE role = 'DSA'
-      ORDER BY id DESC;
+      ${whereClause}
+      ORDER BY id DESC
+      LIMIT $${values.length + 1}
+      OFFSET $${values.length + 2}
     `;
 
-    const { rows } = await pool.query(query);
+    values.push(limit, offset);
+
+    const result = await pool.query(dataQuery, values);
+
+    // 🔢 Count Query
+    const countQuery = `
+      SELECT COUNT(*) 
+      FROM tbl_registeredusers
+      ${whereClause}
+    `;
+
+    const countValues =
+      search && search.trim() !== "" ? [`%${search}%`] : [];
+
+    const countResult = await pool.query(countQuery, countValues);
+
+    const total = Number(countResult.rows[0].count);
 
     return res.status(200).json({
       success: true,
-      count: rows.length,
-      dsalist: rows,
+      page,
+      limit,
+      count: total,
+      totalPages: Math.ceil(total / limit),
+      dsalist: result.rows,
     });
   } catch (err) {
     console.error("Error fetching DSA list:", err);
+
     return res.status(500).json({
       success: false,
       message: "Internal server error.",
@@ -236,61 +279,6 @@ export const updateRoleUser = async (req, res) => {
     });
   } catch (err) {
     console.error("Error updating role user:", err);
-    return res.status(500).json({
-      success: false,
-      message: "Internal server error.",
-    });
-  }
-};
-
-// 🔹 SEARCH DSA LIST
-export const searchDSA = async (req, res) => {
-  const userRole = req.user?.role;
-
-  if (!userRole || userRole !== "ADMIN") {
-    return res.status(403).json({ success: false, message: "Access denied." });
-  }
-
-  try {
-    let { search = "" } = req.query;
-    const normalizedSearch = `%${search
-      .toLowerCase()
-      .replace(/[^a-z0-9]/g, "")}%`;
-
-    const query = `
-      SELECT 
-        id,
-        adv_id,
-        name,
-        email,
-        mobile,
-        pan,
-        city,
-        head,
-        category,
-        role,
-        date_joined,
-        updated_at
-      FROM tbl_registeredusers
-      WHERE role = 'DSA'
-      AND (
-        REPLACE(LOWER(adv_id), '_', '') LIKE $1 OR
-        LOWER(name) LIKE $1 OR
-        LOWER(email) LIKE $1 OR
-        LOWER(mobile) LIKE $1
-      )
-      ORDER BY id ASC;
-    `;
-
-    const { rows } = await pool.query(query, [normalizedSearch]);
-
-    return res.status(200).json({
-      success: true,
-      count: rows.length,
-      dsalist: rows,
-    });
-  } catch (err) {
-    console.error("Error fetching DSA list:", err);
     return res.status(500).json({
       success: false,
       message: "Internal server error.",
@@ -1443,6 +1431,7 @@ export const uploadTdsExcel = async (req, res) => {
   }
 };
 
+// 🔹 GET TDS DATA WITH PAGINATION AND SEARCH
 export const getTdsData = async (req, res) => {
   try {
 
@@ -1520,6 +1509,105 @@ export const getTdsData = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Failed to fetch TDS data"
+    });
+
+  }
+};
+
+// 🔹 GET DSA KYC DATA WITH PAGINATION + SEARCH
+export const getDSAKYCStatus = async (req, res) => {
+  try {
+
+    let { page = 1, limit = 10, search = "" } = req.query;
+
+    page = Number(page);
+    limit = Number(limit);
+
+    // 🛡️ Safety
+    if (limit > 100) limit = 100;
+    if (limit < 1) limit = 10;
+    if (page < 1) page = 1;
+
+    const offset = (page - 1) * limit;
+
+    let values = [];
+    let whereClause = `WHERE u.role = 'DSA'`;
+
+    // ✅ Search filter
+    if (search && search.trim() !== "") {
+      values.push(`%${search}%`);
+
+      whereClause += `
+        AND (
+          u.name ILIKE $1 OR 
+          u.adv_id ILIKE $1
+        )
+      `;
+    }
+
+    // ✅ Data query
+    const dataQuery = `
+      SELECT 
+        u.id,
+        u.adv_id,
+        u.name,
+
+        u.pan_verified,
+        u.email_verified,
+
+        k.bank_verified,
+        k.aadhaar_verified,
+        k.gst_verified,
+        k.phone_verified,
+        k.pan_aadhaar_linked,
+        k.kyc_completed
+
+      FROM tbl_registeredusers u
+      LEFT JOIN tbl_dsa_kyc k 
+        ON u.id = k.user_id
+
+      ${whereClause}
+
+      ORDER BY u.id DESC
+      LIMIT $${values.length + 1}
+      OFFSET $${values.length + 2}
+    `;
+
+    values.push(limit, offset);
+
+    const result = await pool.query(dataQuery, values);
+
+    // ✅ Count query
+    const countQuery = `
+      SELECT COUNT(*) 
+      FROM tbl_registeredusers u
+      ${whereClause}
+    `;
+
+    const countValues = search && search.trim() !== ""
+      ? [`%${search}%`]
+      : [];
+
+    const countResult = await pool.query(countQuery, countValues);
+
+    const total = Number(countResult.rows[0].count);
+
+    return res.status(200).json({
+      success: true,
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+      data: result.rows
+    });
+
+  } catch (error) {
+
+    console.error("Get DSA KYC Status Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch DSA KYC data"
     });
 
   }

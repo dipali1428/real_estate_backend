@@ -7,6 +7,7 @@ import { Resend } from "resend";
 import { getFinancialYear } from "../../utils/generateFinancialYear.js";
 import { getSubCategoryPrefix } from "../../utils/generateFinancialYear.js";
 // import { sendPushToUser } from "../../services/notificationService.js"
+import { generateReferralCode } from "../../utils/referral.js";
 
 const otpStore = new Map();
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -23,7 +24,7 @@ export const getProfile = async (req, res) => {
       return res.status(400).json({ message: "User ID missing in token." });
 
     const query = `
-      SELECT id, adv_id, name, email, mobile, pan, pan_verified, email_verified, state, city, head, category, date_joined , entity_type
+      SELECT id, adv_id, name, email, mobile, pan, pan_verified, email_verified, state, city, head, category, date_joined , entity_type, referral_code
       FROM tbl_registeredusers
       WHERE id = $1
       LIMIT 1;
@@ -44,6 +45,31 @@ export const getProfile = async (req, res) => {
     });
   } catch (err) {
     console.error("Profile Error:", err);
+    return res.status(500).json({ message: "Internal server error." });
+  }
+};
+
+// 🔹 GET KYC Status Profile
+export const getKycStatus = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+
+    if (!userId)
+      return res.status(400).json({ message: "User ID missing in token." });
+
+    const kycStatus = `SELECT kyc_completed FROM tbl_dsa_kyc WHERE user_id = $1`;
+
+    const { rows } = await pool.query(kycStatus, [userId]);
+
+    if (rows.length === 0)
+      return res.status(404).json({ message: "User not found." });
+
+    return res.status(200).json({
+      message: "KYC status fetched successfully.",
+      kycStatus: rows[0].kyc_completed,
+    });
+  } catch (err) {
+    console.error("KYC Status Error:", err);
     return res.status(500).json({ message: "Internal server error." });
   }
 };
@@ -268,7 +294,7 @@ export const verifyEmailOtp = async (req, res) => {
 
     const record = otpStore.get(userId);
 
-    if (!record)
+    if (!record || !record.otp)
       return res.status(400).json({ message: "OTP not found. Please request again." });
 
     if (Date.now() > record.expiresAt)
@@ -285,6 +311,8 @@ export const verifyEmailOtp = async (req, res) => {
        WHERE id = $1`,
       [userId]
     );
+
+    await updateKYCCompletion(userId);
 
     // Remove OTP
     otpStore.delete(userId);
@@ -511,6 +539,29 @@ export const createDetailLead = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "Invalid payload structure",
+      });
+    }
+
+    // 🚫 DUPLICATE CHECK
+    const duplicateCheck = await pool.query(`
+    SELECT id, detail_lead_id
+    FROM tbl_detail_leads
+    WHERE contact_number = $1
+      AND (
+        email = $2 OR $2 IS NULL
+      )
+      AND LOWER(sub_category) = LOWER($3)
+      AND lead_status != 'REJECTED'
+    LIMIT 1
+    `,
+      [client.mobile, client.email || null, sub_category],
+    );
+
+    if (duplicateCheck.rows.length > 0) {
+      return res.status(409).json({
+        success: false,
+        message: "This lead already exists for this client",
+        existing_lead_id: duplicateCheck.rows[0].detail_lead_id,
       });
     }
 
@@ -1184,7 +1235,7 @@ export const verifyPanAndUpdateProfile = async (req, res) => {
       [formattedName, apiRes.data.pan, userId],
     );
 
-    await checkAndSetKYCComplete(userId);
+    await updateKYCCompletion(userId);
 
     return res.status(200).json({
       message: "PAN verified successfully.",
@@ -1329,7 +1380,7 @@ export const verifyBankPennyDrop = async (req, res) => {
       [userId, bank_name, bank_account_number, ifsc_code],
     );
 
-    await checkAndSetKYCComplete(userId);
+    await updateKYCCompletion(userId);
 
     return res.status(200).json({
       status: "success",
@@ -1379,7 +1430,23 @@ export const verifyBankPennyDrop = async (req, res) => {
 // 🔹 Generate Aadhaar OTP
 export const generateAadhaarOtp = async (req, res) => {
   try {
+    const userId = req.user?.id;
     const { aadhaar_number } = req.body;
+
+    if (!userId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+
+    const { rows: user } = await pool.query(
+      `SELECT pan_verified FROM tbl_registeredusers WHERE id = $1`,
+      [userId]
+    );
+
+    if (!user[0]?.pan_verified) {
+      return res.status(400).json({
+        message: "Verify PAN first"
+      });
+    }
 
     if (!aadhaar_number || aadhaar_number.length !== 12) {
       return res.status(400).json({
@@ -1521,7 +1588,7 @@ export const verifyAadhaarOtp = async (req, res) => {
     //   }
     // }
 
-    await checkAndSetKYCComplete(userId);
+    await updateKYCCompletion(userId);
 
     return res.status(200).json({
       status: "success",
@@ -1678,7 +1745,7 @@ export const verifyPanAadhaarLink = async (req, res) => {
     // ✅ Correct destructuring
     const { pan, pan_verified } = rows[0];
 
-    if (!pan || pan === "NA") {
+    if (!pan || pan === "NA" || pan_verified === false) {
       return res.status(400).json({
         message: "PAN not available. Please update your PAN first",
       });
@@ -1774,7 +1841,7 @@ export const verifyPanAadhaarLink = async (req, res) => {
     //   }
     // }
 
-    await checkAndSetKYCComplete(userId);
+    await updateKYCCompletion(userId);
 
     return res.status(200).json({
       message: apiRes.data.message,
@@ -1797,39 +1864,45 @@ export const verifyPanAadhaarLink = async (req, res) => {
 };
 
 // 🔹 Helper function to check if all KYC steps are complete and set kyc_completed flag
-const checkAndSetKYCComplete = async (userId) => {
-  try {
-    // Check all required flags from both tables
-    const { rows } = await pool.query(
-      `SELECT 
-        u.pan_verified, 
-        k.bank_verified, 
-        k.aadhaar_verified, 
-        k.pan_aadhaar_linked
-       FROM tbl_registeredusers u
-       LEFT JOIN tbl_dsa_kyc k ON u.id = k.user_id
-       WHERE u.id = $1`,
-      [userId]
-    );
-
-    if (rows.length > 0) {
-      const { pan_verified, bank_verified, aadhaar_verified, pan_aadhaar_linked } = rows[0];
-
-      // Logic: All 4 major milestones must be true
-      if (pan_verified && bank_verified && aadhaar_verified && pan_aadhaar_linked) {
-        await pool.query(
-          `UPDATE tbl_dsa_kyc 
-           SET kyc_completed = true, updated_at = NOW() 
-           WHERE user_id = $1`,
-          [userId]
-        );
-        return true;
-      }
-    }
-    return false;
-  } catch (error) {
-    console.error("Error in checkAndSetKYCComplete:", error);
-  }
+const updateKYCCompletion = async (userId) => {
+  await pool.query(`
+    UPDATE tbl_dsa_kyc k
+    SET 
+      kyc_completed = (
+        SELECT 
+          COALESCE(u.email_verified, false)
+          AND COALESCE(k.phone_verified, false)
+          AND COALESCE(u.pan_verified, false)
+          AND COALESCE(k.aadhaar_verified, false)
+          AND COALESCE(k.pan_aadhaar_linked, false)
+          AND COALESCE(k.bank_verified, false)
+          AND (
+            -- GST rule
+            u.entity_type = 'Individual'
+            OR COALESCE(k.gst_verified, false)
+          )
+        FROM tbl_registeredusers u
+        WHERE u.id = k.user_id
+      ),
+      updated_at = NOW()
+    WHERE k.user_id = $1
+      -- 🔥 avoid unnecessary writes
+      AND k.kyc_completed IS DISTINCT FROM (
+        SELECT 
+          COALESCE(u.email_verified, false)
+          AND COALESCE(k.phone_verified, false)
+          AND COALESCE(u.pan_verified, false)
+          AND COALESCE(k.aadhaar_verified, false)
+          AND COALESCE(k.pan_aadhaar_linked, false)
+          AND COALESCE(k.bank_verified, false)
+          AND (
+            u.entity_type = 'Individual'
+            OR COALESCE(k.gst_verified, false)
+          )
+        FROM tbl_registeredusers u
+        WHERE u.id = k.user_id
+      )
+  `, [userId]);
 };
 
 // 🔹 GET USER TDS (For Download / View)
@@ -1865,6 +1938,12 @@ export const getUserTds = async (req, res) => {
       LIMIT 1
     `;
 
+    const tdsTotal = `
+    SELECT SUM(tds_amount) FROM tbl_detail_leads 
+    where dsa_id = $1 AND lead_status = 'COMPLETED' 
+    `
+    const { rows: tdsTotalRows } = await pool.query(tdsTotal, [userId]);
+
     const { rows } = await pool.query(query, [userId]);
 
     if (rows.length === 0) {
@@ -1875,7 +1954,8 @@ export const getUserTds = async (req, res) => {
 
     return res.status(200).json({
       message: "TDS data fetched successfully.",
-      tds: rows[0]
+      tds: rows[0],
+      tdsTotal: tdsTotalRows[0]
     });
 
   } catch (error) {
@@ -1883,6 +1963,251 @@ export const getUserTds = async (req, res) => {
 
     return res.status(500).json({
       message: "Internal server error."
+    });
+  }
+};
+
+// Generate Referral Code
+export const getReferralCode = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(400).json({ message: "User ID missing in token." });
+    }
+
+    // 1. Get user
+    const userQuery = `
+      SELECT id, name, referral_code
+      FROM tbl_registeredusers
+      WHERE id = $1
+      LIMIT 1;
+    `;
+
+    const { rows } = await pool.query(userQuery, [userId]);
+
+    if (rows.length === 0) {
+      return res.status(404).json({ message: "User not found." });
+    }
+
+    let user = rows[0];
+    let referralCode = user.referral_code;
+
+    // 2. Generate referral code if not exists
+    if (!referralCode) {
+      referralCode = generateReferralCode(user.name, user.id);
+
+      const updateQuery = `
+        UPDATE tbl_registeredusers
+        SET referral_code = $1
+        WHERE id = $2
+        RETURNING referral_code;
+      `;
+
+      const updated = await pool.query(updateQuery, [
+        referralCode,
+        userId,
+      ]);
+
+      referralCode = updated.rows[0].referral_code;
+    }
+
+    // 3. Generate referral link
+    const referralLink = `${process.env.APP_URL}?ref=${referralCode}`;
+
+    return res.status(200).json({
+      message: "Referral details fetched successfully",
+      referral_code: referralCode,
+      referral_link: referralLink,
+    });
+  } catch (err) {
+    console.error("Referral Error:", err);
+    return res.status(500).json({ message: "Internal server error." });
+  }
+};
+
+// Create Agreement (CaseDock Integration)
+export const createAgreement = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(400).json({ message: "User ID missing in token." });
+    }
+
+    // 🔹 1. Fetch user
+    const userQuery = `
+      SELECT id, name, email, mobile, pan, entity_type
+      FROM tbl_registeredusers
+      WHERE id = $1
+      LIMIT 1;
+    `;
+
+    // 🔹 2. Fetch KYC
+    const kycQuery = `
+      SELECT *
+      FROM tbl_dsa_kyc
+      WHERE user_id = $1
+      LIMIT 1;
+    `;
+
+    const { rows: userRows } = await pool.query(userQuery, [userId]);
+    const { rows: kycRows } = await pool.query(kycQuery, [userId]);
+
+    if (userRows.length === 0) {
+      return res.status(404).json({ message: "User not found." });
+    }
+
+    const user = userRows[0];
+    const kyc = kycRows[0];
+
+    // 🔹 3. Validate KYC
+    if (!kyc || !kyc.kyc_completed) {
+      return res.status(400).json({
+        message: "KYC not completed. Agreement cannot be created.",
+      });
+    }
+
+    if (!kyc.aadhaar_verified) {
+      return res.status(400).json({
+        message: "Aadhaar not verified.",
+      });
+    }
+
+    // 🔹 4. Extract Aadhaar Data
+    const aadhaarData = kyc.aadhaar_kyc_data || {};
+    const address = aadhaarData.address || {};
+
+    if (!aadhaarData.full_address && !address) {
+      return res.status(400).json({
+        message: "Aadhaar address not available.",
+      });
+    }
+
+    // ✅ Full address (best approach)
+    const fullAddress =
+      aadhaarData.full_address ||
+      [
+        address.house,
+        address.street,
+        address.landmark,
+        address.vtc,
+        address.subdistrict,
+        address.district,
+        address.state,
+        address.country,
+        address.pincode,
+      ]
+        .filter(Boolean)
+        .join(", ");
+
+    // 🔹 5. Calculate Age
+    let age = "";
+    if (aadhaarData.date_of_birth) {
+      const [day, month, year] = aadhaarData.date_of_birth.split("-");
+      const dob = new Date(`${year}-${month}-${day}`);
+      const diff = Date.now() - dob.getTime();
+      const ageDate = new Date(diff);
+      age = Math.abs(ageDate.getUTCFullYear() - 1970);
+    }
+
+    // 🔹 6. Split Name
+    const nameParts = user.name?.trim().split(" ") || [];
+    const firstName = nameParts[0] || "NA";
+    const middleName = nameParts[1] || "NA";
+    const lastName = nameParts[2] || "NA";
+
+    // 🔹 7. Build Payload
+    const payload = {
+      request_book_uuid: process.env.CASE_DOCKER_UUID,
+      name: `${user.name}`,
+      initiator_email: "admin@infinityarthvishva.com",
+      data: {
+        party_data: {
+          email: user.email,
+          tax_id: "",
+          party_id: "",
+          call_code: 1,
+          is_vendor: false,
+          last_name: lastName,
+          partyType: user.entity_type || "Individual",
+          first_name: firstName,
+
+          homeAddress: {
+            city: "N/A",
+            state: 1,
+            address: fullAddress,
+            country: 1,
+            pincode: 1,
+            district: 1,
+          },
+          middle_name: middleName,
+          phone_number: user.mobile || "",
+          custom_field_data: {},
+          associated_industry: 8,
+
+          correspondenceAddress: {
+            city: "N/A",
+            state: 1,
+            address: fullAddress,
+            country: 1,
+            pincode: 1,
+            district: 1,
+          },
+        },
+        party_pan: user.pan || "",
+        party_aadhaar: kyc.aadhaar_number || "",
+        party_age: age ? String(age) : "",
+      },
+
+      send_for_external_filling: true,
+
+      razorpay: {
+        is_paid: true,
+        status: "verified",
+      },
+
+      external_filling: {
+        stage: 1,
+        name: user.name,
+        email: user.email,
+      },
+
+      auto_submit: true,
+    };
+
+    // 🔹 8. Call External API
+    const response = await axios.post(
+      `${process.env.CASE_DOCKER_URL}/external/playbook/requests/`,
+      payload,
+      {
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${process.env.CASE_DOCKER_API_KEY}`,
+        },
+      }
+    );
+
+    // 🔹 9. Save Agreement Record
+    await pool.query(
+      `INSERT INTO tbl_dsa_agreements (user_id, external_uuid, status)
+       VALUES ($1, $2, $3)`,
+      [userId, response.data?.uuid || null, "created"]
+    );
+
+
+    // 🔹 10. Success Response
+    return res.status(200).json({
+      message: "Agreement created successfully",
+      data: response.data,
+    });
+
+  } catch (error) {
+    console.error("Agreement Error:", error?.response?.data || error.message);
+
+    return res.status(500).json({
+      message: "Failed to create agreement",
+      error: error?.response?.data || error.message,
     });
   }
 };
