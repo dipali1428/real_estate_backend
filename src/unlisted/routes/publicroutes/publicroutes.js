@@ -10,7 +10,6 @@ import {
 
 const router = express.Router();
 
-
 router.get("/shares", getAllShares);
 
 router.post('/enquiries', createEnquiry);

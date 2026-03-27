@@ -32,6 +32,8 @@ import { getProductSummary } from "../controllers/reports/getProductSummary.js";
 import { getRecentInvestments } from "../controllers/reports/getRecentInvestments.js";
 import { getPortfolioDistribution } from "../controllers/reports/getPortfolioDistribution.js";
 
+import { getAssignedRM } from "../rm/getAssignedRM.js";
+
 const router = express.Router();
 
 /* ===============================
@@ -81,6 +83,8 @@ router.post("/reply", authenticateToken, replyTicket);
 router.post("/close", authenticateToken, closeTicket);
 
 router.get("/:ticket_id", authenticateToken, getTicketDetails);
+
+router.get("/rm/assigned-rm", authenticateToken, getAssignedRM);
 
 export default router;
 

@@ -389,34 +389,72 @@ export const customerRegisterPartner = async (req, res) => {
     if (password !== confirm_password)
       return res.status(400).json({ message: "Passwords do not match." });
 
-    // Must match mobile/email used during OTP verify (email optional, but if present must match)
     const normalizedEmail = email.trim().toLowerCase();
 
-    // Check Email / Mobile not already registered
+    // Check Email
     const emailCheck = await pool.query(
       `SELECT id FROM tbl_registeredusers WHERE email = $1 LIMIT 1`,
-      [normalizedEmail],
+      [normalizedEmail]
     );
+
     if (emailCheck.rows.length > 0)
       return res.status(400).json({ message: "Email already registered." });
 
+    // Check Mobile
     const mobileCheck = await pool.query(
       `SELECT id FROM tbl_registeredusers WHERE mobile = $1 LIMIT 1`,
-      [mobile],
+      [mobile]
     );
+
     if (mobileCheck.rows.length > 0)
-      return res
-        .status(400)
-        .json({ message: "Mobile number already registered." });
+      return res.status(400).json({ message: "Mobile number already registered." });
 
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    // ✅ No adv_id in query — PostgreSQL trigger handles it
+    /* ================= RM ASSIGNMENT ================= */
+
+    const rmResult = await pool.query(`
+      SELECT id
+      FROM tbl_registeredusers
+      WHERE role = 'RM'
+      ORDER BY id ASC
+    `);
+
+    const rms = rmResult.rows;
+
+    if (!rms.length) {
+      return res.status(400).json({
+        message: "No RM available"
+      });
+    }
+
+    const customerCountResult = await pool.query(`
+      SELECT COUNT(*)
+      FROM tbl_registeredusers
+      WHERE role = 'CUSTOMER'
+    `);
+
+    const customerCount = Number(customerCountResult.rows[0].count);
+
+    const assignedRmId = rms[customerCount % rms.length].id;
+
+    /* ================= INSERT CUSTOMER ================= */
+
     const insertQuery = `
-      INSERT INTO tbl_registeredusers (name, email, mobile, state, city, password, role)
-      VALUES ($1, $2, $3, $4, $5, $6, $7)
-      RETURNING id, adv_id, name, email, mobile, role;
+      INSERT INTO tbl_registeredusers 
+      (
+        name,
+        email,
+        mobile,
+        state,
+        city,
+        password,
+        role,
+        referred_by_rm
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      RETURNING id, adv_id, name, email, mobile, role, referred_by_rm;
     `;
 
     const { rows } = await pool.query(insertQuery, [
@@ -427,11 +465,13 @@ export const customerRegisterPartner = async (req, res) => {
       city,
       hashedPassword,
       role,
+      assignedRmId
     ]);
 
     const user = rows[0];
 
-    // ✅ Send welcome email via Resend
+    /* ================= EMAIL ================= */
+
     try {
       await resend.emails.send({
         from: "Infinity Arthvishva <no-reply@infinityarthvishva.com>",
@@ -489,11 +529,11 @@ export const customerRegisterPartner = async (req, res) => {
       console.error("Resend Email Error:", emailErr);
     }
 
-    // 🔸 Respond success
     return res.status(201).json({
-      message: "Registration successful! A confirmation email has been sent,",
+      message: "Registration successful! A confirmation email has been sent.",
       user,
     });
+
   } catch (err) {
     console.error("Register error:", err);
     return res.status(500).json({ message: "Internal server error." });
