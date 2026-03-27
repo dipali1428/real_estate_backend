@@ -1437,16 +1437,16 @@ export const generateAadhaarOtp = async (req, res) => {
       return res.status(401).json({ message: "Unauthorized" });
     }
 
-    const { rows: user } = await pool.query(
-      `SELECT pan_verified FROM tbl_registeredusers WHERE id = $1`,
-      [userId]
-    );
+    // const { rows: user } = await pool.query(
+    //   `SELECT pan_verified FROM tbl_registeredusers WHERE id = $1`,
+    //   [userId]
+    // );
 
-    if (!user[0]?.pan_verified) {
-      return res.status(400).json({
-        message: "Verify PAN first"
-      });
-    }
+    // if (!user[0]?.pan_verified) {
+    //   return res.status(400).json({
+    //     message: "Verify PAN first"
+    //   });
+    // }
 
     if (!aadhaar_number || aadhaar_number.length !== 12) {
       return res.status(400).json({
@@ -1742,7 +1742,6 @@ export const verifyPanAadhaarLink = async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
 
-    // ✅ Correct destructuring
     const { pan, pan_verified } = rows[0];
 
     if (!pan || pan === "NA" || pan_verified === false) {
