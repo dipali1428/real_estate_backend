@@ -194,9 +194,9 @@ export const uploadDetailLeadsCSV = async (req, res) => {
     client = await pool.connect();
     await client.query("BEGIN");
 
-    await client.query(
-      "TRUNCATE TABLE tbl_detail_leads RESTART IDENTITY CASCADE",
-    );
+    // await client.query(
+    //   "TRUNCATE TABLE tbl_detail_leads RESTART IDENTITY CASCADE",
+    // );
 
     const insertQuery = `
       INSERT INTO tbl_detail_leads (

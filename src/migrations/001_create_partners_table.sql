@@ -19,7 +19,8 @@ CREATE TABLE
     referred_by_rm INT REFERENCES tbl_registeredusers (id) ON DELETE SET NULL,
     pan_verified BOOLEAN DEFAULT FALSE,
     state VARCHAR(100) DEFAULT 'Other',
-    entity_type VARCHAR(20) NOT NULL DEFAULT 'Individual'
+    entity_type VARCHAR(20) NOT NULL DEFAULT 'Individual',
+    email_verified BOOLEAN DEFAULT FALSE
   );
 
 ALTER TABLE tbl_registeredusers ADD CONSTRAINT chk_entity_type CHECK (entity_type IN ('Individual', 'Non-Individual'));

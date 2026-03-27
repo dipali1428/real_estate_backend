@@ -6,7 +6,6 @@ import {
   getDSAList,
   getALLData,
   getRoleList,
-  searchDSA,
   getContactUs,
   getAdminProfile,
   updateAdminProfile,
@@ -28,7 +27,8 @@ import {
   updateDetailLead,
   uploadTdsExcel,
   downloadTdsExcel,
-  getTdsData
+  getTdsData,
+  getDSAKYCStatus,
 } from "../../controllers/AdminController/adminController.js";
 
 import { uploadCSV } from "../../middleware/uploadCSVMiddleware.js";
@@ -45,7 +45,6 @@ router.put("/adminProfile/update", authenticateToken, requireAdmin, updateAdminP
 router.get("/dsalist", authenticateToken, requireAdmin, getDSAList);
 router.put("/dsalist/:id", authenticateToken, requireAdmin, updateDSAUser);
 router.delete("/dsalist/:id", authenticateToken, requireAdmin, deleteDSAUser);
-router.get("/dsalist/search", authenticateToken, requireAdmin, searchDSA);
 
 // Get All Data for Admin Dashboard
 router.get("/getalldata", authenticateToken, requireAdmin, getALLData);
@@ -85,12 +84,20 @@ router.post("/upload-detail-leads-csv", authenticateToken, uploadCSV.single("fil
 // ✅ Get CIBIL Requests
 router.get("/get-cibil-request", authenticateToken, requireAdmin, getCibilRequests);
 
+// ✅ Get Detail Leads
 router.get("/get-all-detail-leads", authenticateToken, requireAdmin, getAllDetailLeads);
 router.get("/get-all-detail-leads/export", authenticateToken, requireAdmin, exportDetailLeads);
 router.put("/get-all-detail-leads/:id", authenticateToken, requireAdmin, updateDetailLead);
+
+// ✅ Get Referral Leads
 router.get("/get-all-referral-leads", authenticateToken, requireAdmin, getAllReferralLeads);
 
+// TDS Routes
 router.get("/tds/download", authenticateToken, requireAdmin, downloadTdsExcel);
 router.post("/tds/upload", authenticateToken, requireAdmin, uploadExcelMiddleware, uploadTdsExcel);
 router.get("/tds/data", authenticateToken, requireAdmin, getTdsData);
+
+// ✅ Get DSA KYC Status
+router.get("/get-dsa-kyc-status", authenticateToken, requireAdmin, getDSAKYCStatus);
+
 export default router;
