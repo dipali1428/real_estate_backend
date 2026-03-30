@@ -19,5 +19,6 @@ CREATE TABLE
     gst_kyc_data JSONB,
     phone_number VARCHAR(12),
     phone_verified BOOLEAN DEFAULT FALSE,
-    pan_aadhaar_linked BOOLEAN DEFAULT FALSE
+    pan_aadhaar_linked BOOLEAN DEFAULT FALSE,
+    current_address TEXT
   );

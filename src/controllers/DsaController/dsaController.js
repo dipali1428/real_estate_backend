@@ -112,7 +112,7 @@ export const updateProfileImage = async (req, res) => {
 export const updateProfile = async (req, res) => {
   try {
     const userId = req.user?.id;
-    const { email, head, category, password } = req.body;
+    const { email, current_address, head, category, password } = req.body;
 
     if (!userId) {
       return res.status(401).json({ message: "Unauthorized. User not found." });
@@ -175,11 +175,16 @@ export const updateProfile = async (req, res) => {
     `;
     values.push(userId);
 
+    const kycUpdateQuery = `UPDATE tbl_dsa_kyc SET current_address = $1 WHERE user_id = $2 RETURNING current_address`;
+
+    const { rows: currentAddress } = await pool.query(kycUpdateQuery, [current_address, userId]);
+
     const { rows } = await pool.query(query, values);
 
     return res.status(200).json({
       message: "Profile updated successfully.",
       user: rows[0],
+      current_address: currentAddress[0]?.current_address || null,
     });
   } catch (err) {
     console.error("Update Profile Error:", err);

@@ -37,19 +37,22 @@ export const uploadCSVToDB = async (req, res) => {
     client = await pool.connect();
     await client.query("BEGIN");
 
-    // ✅ 0) IMPORTANT: Clear dependent tables first (because they FK to tbl_registeredusers)
+    // IMPORTANT: Clear dependent tables first (because they FK to tbl_registeredusers)
+
     // Adjust order if you have more tables referencing tbl_registeredusers(id)
-    await client.query(
-      "TRUNCATE TABLE tbl_support_tickets RESTART IDENTITY CASCADE",
-    );
-    await client.query(
-      "TRUNCATE TABLE tbl_referral_leads RESTART IDENTITY CASCADE",
-    );
+
+    // await client.query(
+    //   "TRUNCATE TABLE tbl_support_tickets RESTART IDENTITY CASCADE",
+    // );
+
+    // await client.query(
+    //   "TRUNCATE TABLE tbl_referral_leads RESTART IDENTITY CASCADE",
+    // );
 
     // ✅ 1) Clear users table (CASCADE also clears other dependent tables if any)
-    await client.query(
-      "TRUNCATE TABLE tbl_registeredusers RESTART IDENTITY CASCADE",
-    );
+    // await client.query(
+    //   "TRUNCATE TABLE tbl_registeredusers RESTART IDENTITY CASCADE",
+    // );
 
     // ✅ 2) Insert users WITHOUT referred_by_rm first (avoid self-FK ordering issue)
     const insertQuery = `
