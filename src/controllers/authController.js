@@ -239,25 +239,24 @@ export const registerPartner = async (req, res) => {
 
     // 3️⃣ Resolve RM from referral code (OPTIONAL)
     let referredByRM = null;
-    if (rm_referral && rm_referral.trim() !== "") {
-      const rmResult = await pool.query(
-        `
-        SELECT id
-        FROM tbl_registeredusers
-        WHERE referral_code = $1
-        AND role IN ('RM')
-        LIMIT 1
-        `,
-        [rm_referral.trim()],
+    try {
+      const cleanedReferral = rm_referral.trim().toUpperCase();
+
+      const rmResult = await pool.query(`
+      SELECT id
+      FROM tbl_registeredusers
+      WHERE referral_code = $1
+      LIMIT 1`,
+        [cleanedReferral]
       );
 
-      if (rmResult.rows.length === 0) {
-        return res.status(400).json({
-          message: "Invalid RM referral code.",
-        });
+      if (rmResult.rows.length > 0) {
+        referredByRM = rmResult.rows[0].id;
+      } else {
+        console.error("Invalid referral code used:", cleanedReferral);
       }
-
-      referredByRM = rmResult.rows[0].id;
+    } catch (err) {
+      console.error("Referral lookup failed:", err.message);
     }
 
     // Hash password

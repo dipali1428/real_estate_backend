@@ -1,8 +1,10 @@
 import express from "express";
+
 import { requireDsa, requireDsaAndCustomer } from "../../middleware/roleMiddleware.js";
 import { authenticateToken } from "../../middleware/authMiddleware.js";
+
 import { uploadProfileImageMiddleware } from "../../middleware/uploadAndCompress.js";
-import { getProfile, getKycStatus, updateProfile, updateProfileImage, refreshToken, getReferralCode, createAgreement } from "../../controllers/DsaController/dsaController.js";
+import { getProfile, getKycStatus, updateProfile, updateProfileImage, refreshToken, getReferralCode, createAgreement, getMyReferrals } from "../../controllers/DsaController/dsaController.js";
 
 const router = express.Router();
 
@@ -15,8 +17,9 @@ router.get("/profile/kyc-status", authenticateToken, requireDsaAndCustomer, getK
 router.put("/profile", authenticateToken, requireDsa, updateProfile);
 router.put("/profile/image", authenticateToken, requireDsaAndCustomer, uploadProfileImageMiddleware, updateProfileImage);
 
-// Generate Referral Code
+// Generate Referral Code & Get Referral User
 router.get("/profile/share-referral", authenticateToken, requireDsa, getReferralCode);
+router.get("/profile/get-referral-user", authenticateToken, requireDsa, getMyReferrals);
 
 // Create Agreement
 router.post("/profile/create-agreement", authenticateToken, requireDsa, createAgreement);

@@ -2215,3 +2215,65 @@ export const createAgreement = async (req, res) => {
     });
   }
 };
+
+// Get My Referrals User
+export const getMyReferrals = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(400).json({ message: "User ID missing in token." });
+    }
+
+    // 1️⃣ Pagination params (safe defaults)
+    const limit = Math.min(parseInt(req.query.limit) || 10, 50); // max 50
+    const offset = parseInt(req.query.offset) || 0;
+
+    // 2️⃣ Query (only required fields)
+    const query = `
+      SELECT 
+        id,
+        name,
+        email,
+        mobile,
+        city,
+        state,
+        date_joined
+      FROM tbl_registeredusers
+      WHERE referred_by_rm = $1
+      ORDER BY date_joined DESC
+      LIMIT $2 OFFSET $3;
+    `;
+
+    const dataPromise = pool.query(query, [userId, limit, offset]);
+
+    // 3️⃣ Count query (parallel execution for speed)
+    const countQuery = `
+      SELECT COUNT(*) 
+      FROM tbl_registeredusers 
+      WHERE referred_by_rm = $1;
+    `;
+
+    const countPromise = pool.query(countQuery, [userId]);
+
+    // 4️⃣ Run both queries in parallel
+    const [dataResult, countResult] = await Promise.all([
+      dataPromise,
+      countPromise,
+    ]);
+
+    const total = parseInt(countResult.rows[0].count);
+
+    return res.status(200).json({
+      message: "Referred users fetched successfully",
+      total_referrals: total,
+      limit,
+      offset,
+      referrals: dataResult.rows,
+    });
+
+  } catch (err) {
+    console.error("Get Referrals Error:", err);
+    return res.status(500).json({ message: "Internal server error." });
+  }
+};
