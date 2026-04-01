@@ -58,8 +58,13 @@ export const getKycStatus = async (req, res) => {
       return res.status(400).json({ message: "User ID missing in token." });
 
     const kycStatus = `SELECT kyc_completed FROM tbl_dsa_kyc WHERE user_id = $1`;
+    const userDetail = `SELECT name, email FROM tbl_registeredusers WHERE id = $1`;
+
+    const userDetails = await pool.query(userDetail, [userId]);
 
     const { rows } = await pool.query(kycStatus, [userId]);
+
+    const { name, email } = userDetails.rows[0];
 
     if (rows.length === 0)
       return res.status(404).json({ message: "User not found." });
@@ -67,6 +72,8 @@ export const getKycStatus = async (req, res) => {
     return res.status(200).json({
       message: "KYC status fetched successfully.",
       kycStatus: rows[0].kyc_completed,
+      name: name,
+      email: email,
     });
   } catch (err) {
     console.error("KYC Status Error:", err);
@@ -1875,7 +1882,7 @@ const updateKYCCompletion = async (userId) => {
       kyc_completed = (
         SELECT 
           COALESCE(u.email_verified, false)
-          AND COALESCE(k.phone_verified, false)
+          -- AND COALESCE(k.phone_verified, false) -- 🔥 temporarily disabled for old users
           AND COALESCE(u.pan_verified, false)
           AND COALESCE(k.aadhaar_verified, false)
           AND COALESCE(k.pan_aadhaar_linked, false)
@@ -1894,7 +1901,7 @@ const updateKYCCompletion = async (userId) => {
       AND k.kyc_completed IS DISTINCT FROM (
         SELECT 
           COALESCE(u.email_verified, false)
-          AND COALESCE(k.phone_verified, false)
+          -- AND COALESCE(k.phone_verified, false) -- 🔥 temporarily disabled for old users
           AND COALESCE(u.pan_verified, false)
           AND COALESCE(k.aadhaar_verified, false)
           AND COALESCE(k.pan_aadhaar_linked, false)

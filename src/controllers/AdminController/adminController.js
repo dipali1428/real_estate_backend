@@ -620,15 +620,6 @@ export const updateAdminProfile = async (req, res) => {
 
 // 🔹 GET ALL TICKET
 export const getAllTickets = async (req, res) => {
-  const role = req.user?.role;
-
-  if (!role || role !== "ADMIN") {
-    return res.status(403).json({
-      success: false,
-      message: "Access denied.",
-    });
-  }
-
   try {
     const query = `
       SELECT 
@@ -715,30 +706,108 @@ export const solveTicket = async (req, res) => {
 
 // 🔹 GET UNASSIGNED DSAs (ADMIN ONLY)
 export const getUnassignedDSAs = async (req, res) => {
-  const role = req.user?.role;
+  try {
+    const { limit = 10, offset = 0, search = "" } = req.query;
 
-  if (!role || role !== "ADMIN") {
-    return res.status(403).json({
-      success: false,
-      message: "Access denied.",
+    const searchQuery = `%${search}%`;
+
+    // 🔹 Main query
+    const dataQuery = `
+      SELECT id, adv_id, name, email, mobile, city, head, category
+      FROM tbl_registeredusers
+      WHERE role = 'DSA'
+        AND referred_by_rm IS NULL
+        AND (
+          name ILIKE $1 OR
+          email ILIKE $1 OR
+          mobile ILIKE $1 OR
+          adv_id ILIKE $1
+        )
+      ORDER BY date_joined DESC
+      LIMIT $2 OFFSET $3;
+    `;
+
+    // 🔹 Count query (for pagination)
+    const countQuery = `
+      SELECT COUNT(*) 
+      FROM tbl_registeredusers
+      WHERE role = 'DSA'
+        AND referred_by_rm IS NULL
+        AND (
+          name ILIKE $1 OR
+          email ILIKE $1 OR
+          mobile ILIKE $1 OR
+          adv_id ILIKE $1
+        );
+    `;
+
+    const [dataResult, countResult] = await Promise.all([
+      pool.query(dataQuery, [searchQuery, limit, offset]),
+      pool.query(countQuery, [searchQuery])
+    ]);
+
+    res.json({
+      success: true,
+      total: parseInt(countResult.rows[0].count, 10),
+      count: dataResult.rows.length,
+      dsas: dataResult.rows,
     });
+
+  } catch (error) {
+    console.error("Error fetching unassigned DSAs:", error);
+    res.status(500).json({ success: false, message: "Server Error" });
   }
+};
 
-  const query = `
-    SELECT id, adv_id, name, email, mobile, city, head, category
-    FROM tbl_registeredusers
-    WHERE role = 'DSA'
-      AND referred_by_rm IS NULL
-    ORDER BY date_joined DESC;
-  `;
+export const getAssignedDSAsWithRM = async (req, res) => {
+  try {
+    const { limit = 10, offset = 0, search = "" } = req.query;
 
-  const { rows } = await pool.query(query);
+    const query = `
+      SELECT 
+        dsa.id,
+        dsa.adv_id,
+        dsa.name,
+        dsa.email,
+        dsa.mobile,
+        dsa.city,
+        dsa.date_joined,
 
-  res.json({
-    success: true,
-    count: rows.length,
-    dsas: rows,
-  });
+        rm.id AS rm_id,
+        rm.name AS rm_name,
+        rm.email AS rm_email,
+        rm.mobile AS rm_mobile
+
+      FROM tbl_registeredusers dsa
+      LEFT JOIN tbl_registeredusers rm
+        ON dsa.referred_by_rm = rm.id
+
+      WHERE dsa.role = 'DSA'
+        AND (
+          dsa.name ILIKE $1 OR
+          dsa.email ILIKE $1 OR
+          dsa.mobile ILIKE $1 OR
+          dsa.adv_id ILIKE $1
+        )
+
+      ORDER BY dsa.date_joined DESC
+      LIMIT $2 OFFSET $3;
+    `;
+
+    const values = [`%${search}%`, limit, offset];
+
+    const { rows } = await pool.query(query, values);
+
+    res.json({
+      success: true,
+      count: rows.length,
+      data: rows,
+    });
+
+  } catch (error) {
+    console.error("Error fetching DSAs with RM:", error);
+    res.status(500).json({ success: false, message: "Server Error" });
+  }
 };
 
 // 🔹 GET RM LIST (ADMIN ONLY)
@@ -1555,10 +1624,20 @@ export const getDSAKYCStatus = async (req, res) => {
         u.pan_verified,
         u.email_verified,
 
+        k.bank_name,
+        k.bank_account_number,
+        k.ifsc_code,
         k.bank_verified,
+
+        k.aadhaar_number,
         k.aadhaar_verified,
+
+        k.gst_number,
         k.gst_verified,
+
+        k.phone_number,
         k.phone_verified,
+        
         k.pan_aadhaar_linked,
         k.kyc_completed
 
@@ -1610,5 +1689,82 @@ export const getDSAKYCStatus = async (req, res) => {
       message: "Failed to fetch DSA KYC data"
     });
 
+  }
+};
+
+// 🔹 UPDATE DSA KYC STATUS
+export const updateDSAKYCStatus = async (req, res) => {
+  try {
+    const { user_id } = req.params;
+    const payload = req.body;
+
+    if (!user_id) {
+      return res.status(400).json({
+        success: false,
+        message: "User ID is required"
+      });
+    }
+
+    const allowedFields = [
+      "bank_name",
+      "bank_account_number",
+      "ifsc_code",
+      "bank_verified",
+      "aadhaar_number",
+      "aadhaar_verified",
+      "gst_number",
+      "gst_verified",
+      "kyc_completed",
+      "profile_image_key",
+      "profile_image_url",
+      "aadhaar_kyc_data",
+      "gst_kyc_data",
+      "phone_number",
+      "phone_verified",
+      "pan_aadhaar_linked",
+      "current_address"
+    ];
+
+    const keys = Object.keys(payload).filter(k => allowedFields.includes(k));
+
+    if (keys.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "No valid fields provided"
+      });
+    }
+
+    const columns = ["user_id", ...keys];
+    const values = [user_id, ...keys.map(k => payload[k])];
+
+    const placeholders = columns.map((_, i) => `$${i + 1}`);
+
+    const updates = keys.map(
+      (key, i) => `${key} = EXCLUDED.${key}`
+    );
+
+    const query = `
+      INSERT INTO tbl_dsa_kyc (${columns.join(", ")})
+      VALUES (${placeholders.join(", ")})
+      ON CONFLICT (user_id)
+      DO UPDATE SET
+        ${updates.join(", ")},
+        updated_at = CURRENT_TIMESTAMP
+    `;
+
+    await pool.query(query, values);
+
+    return res.status(200).json({
+      success: true,
+      message: "KYC upserted successfully"
+    });
+
+  } catch (error) {
+    console.error("Upsert KYC Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to update KYC"
+    });
   }
 };
