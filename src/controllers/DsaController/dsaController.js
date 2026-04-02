@@ -545,7 +545,6 @@ export const createDetailLead = async (req, res) => {
       !product_type ||
       !sub_category ||
       !client?.name ||
-      !client?.mobile ||
       !form_data
     ) {
       return res.status(400).json({
@@ -554,19 +553,36 @@ export const createDetailLead = async (req, res) => {
       });
     }
 
-    // 🚫 DUPLICATE CHECK
+    // ✅ 2. SANITIZE INPUT
+    const mobile =
+      !client.mobile || client.mobile === "NA"
+        ? null
+        : client.mobile.trim();
+
+    const email =
+      !client.email || client.email === "NA"
+        ? null
+        : client.email.trim().toLowerCase();
+
+    const name = client.name
+      ?.trim()
+      .replace(/\s+/g, " ")
+      .toLowerCase()
+      .replace(/\b\w/g, (c) => c.toUpperCase()); // capitalize each word
+
+    // 🚫 DUPLICATE CHECK (FIXED)
     const duplicateCheck = await pool.query(`
-    SELECT id, detail_lead_id
-    FROM tbl_detail_leads
-    WHERE contact_number = $1
-      AND (
-        email = $2 OR $2 IS NULL
-      )
-      AND LOWER(sub_category) = LOWER($3)
-      AND lead_status != 'REJECTED'
-    LIMIT 1
-    `,
-      [client.mobile, client.email || null, sub_category],
+      SELECT id, detail_lead_id
+      FROM tbl_detail_leads
+      WHERE contact_number = $1::VARCHAR
+        AND (
+          email = $2::VARCHAR OR $2::VARCHAR IS NULL
+        )
+        AND LOWER(sub_category) = LOWER($3::VARCHAR)
+        AND lead_status != 'REJECTED'
+      LIMIT 1
+      `,
+      [mobile, email, sub_category]
     );
 
     if (duplicateCheck.rows.length > 0) {
@@ -588,8 +604,7 @@ export const createDetailLead = async (req, res) => {
     }
 
     // 2️⃣ Assign RM
-    const rmRes = await pool.query(
-      `
+    const rmRes = await pool.query(`
       SELECT id
       FROM tbl_registeredusers
       WHERE role = 'RM'
@@ -682,9 +697,9 @@ export const createDetailLead = async (req, res) => {
         department,
         product_type,
         sub_category,
-        client.name,
-        client.mobile,
-        client.email || null,
+        name,
+        mobile,
+        email,
         status,
         meta.is_self_login ?? false,
         form_data,

@@ -783,7 +783,8 @@ export const getAssignedDSAsWithRM = async (req, res) => {
         ON dsa.referred_by_rm = rm.id
 
       WHERE dsa.role = 'DSA'
-        AND (
+      AND dsa.referred_by_rm IS NOT NULL
+      AND (
           dsa.name ILIKE $1 OR
           dsa.email ILIKE $1 OR
           dsa.mobile ILIKE $1 OR
