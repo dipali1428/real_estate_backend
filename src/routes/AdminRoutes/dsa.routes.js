@@ -3,12 +3,13 @@ import express from "express";
 import { authenticateToken } from "../../middleware/authMiddleware.js";
 import { requireAdmin, requireAdminAndDirector } from "../../middleware/roleMiddleware.js";
 
-import { getDSAList, updateDSAUser, deleteDSAUser, getUnassignedDSAs, getAssignedDSAsWithRM, assignDSAToRM, getDSAKYCStatus, updateDSAKYCStatus } from "../../controllers/AdminController/adminController.js";
+import { getDSAList, updateDSAUser, deleteDSAUser, getUnassignedDSAs, getAssignedDSAsWithRM, assignDSAToRM, getDSAKYCStatus, updateDSAKYCStatus, downloadDSAList } from "../../controllers/AdminController/adminController.js";
 
 const router = express.Router();
 
-// Get DSA list, Update, Delete 
+// Get/Download DSA list, Update, Delete 
 router.get("/dsalist", authenticateToken, requireAdmin, getDSAList);
+router.get("/dsalist/download", authenticateToken, requireAdmin, downloadDSAList);
 router.put("/dsalist/:id", authenticateToken, requireAdmin, updateDSAUser);
 router.delete("/dsalist/:id", authenticateToken, requireAdmin, deleteDSAUser);
 
