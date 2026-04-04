@@ -2,6 +2,166 @@ import pool from "../config/db.js";
 import axios from "axios";
 import { generateCibilPdf } from "../utils/generateCibilPdf.js";
 
+// CIBIL Pre-check to validate if user has bureau data based on mobile number
+export const preCheckCibilRequest = async (req, res) => {
+  try {
+    const { mobile, fullName, email, pan } = req.body;
+
+    // 🔸 Basic Validation
+    if (!mobile) {
+      return res.status(400).json({
+        success: false,
+        message: "Mobile number is required.",
+      });
+    }
+
+    if (!/^[6-9]\d{9}$/.test(mobile)) {
+      await pool.query(
+        `INSERT INTO tbl_cibil_prefill_logs
+         (mobile, full_name, email, pan, status, eligible, failure_reason)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          mobile,
+          fullName,
+          email,
+          pan?.toUpperCase() || null,
+          "FAILED",
+          false,
+          "INVALID_MOBILE"
+        ]
+      );
+
+      return res.status(400).json({
+        success: false,
+        message: "Invalid mobile number.",
+      });
+    }
+
+    // 🔹 External API Payload
+    const payload = {
+      api_id: process.env.CIBIL_API_ID,
+      api_key: process.env.CIBIL_API_KEY,
+      token_id: "",
+      mobile,
+    };
+
+    const response = await axios.post(
+      `${process.env.CIBIL_URL}/srv3/credit-report/prefill-wn`,
+      payload,
+      {
+        headers: {
+          "Content-Type": "application/json",
+        },
+        timeout: 40000,
+      }
+    );
+
+    const bureauData = response?.data?.data;
+
+    // 🔸 No Bureau Record
+    if (!bureauData || (!bureauData.phone_numbers?.length &&
+      !bureauData.pan_number?.length &&
+      !bureauData.emails?.length)) {
+      await pool.query(
+        `INSERT INTO tbl_cibil_prefill_logs
+         (mobile, full_name, email, pan, status, eligible, failure_reason, raw_response)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [
+          mobile,
+          fullName,
+          email,
+          pan?.toUpperCase() || null,
+          "NOT_FOUND",
+          false,
+          "NO_BUREAU_RECORD",
+          response.data.data
+        ]
+      );
+
+      return res.status(200).json({
+        success: true,
+        eligible: false,
+        message: "No bureau record found for this mobile number.",
+      });
+    }
+
+    // 🔸 Mobile Match Check
+    const matchedMobile =
+      bureauData.phone_numbers?.includes(mobile);
+
+    if (!matchedMobile) {
+      await pool.query(
+        `INSERT INTO tbl_cibil_prefill_logs
+         (mobile, full_name, email, pan, status, eligible, failure_reason, raw_response)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [
+          mobile,
+          fullName,
+          email,
+          pan?.toUpperCase() || null,
+          "FAILED",
+          false,
+          "MOBILE_MISMATCH",
+          response.data.data
+        ]
+      );
+
+      return res.status(400).json({
+        success: false,
+        eligible: false,
+        message: "Mobile number does not match bureau records.",
+      });
+    }
+
+    // 🔸 Success Log
+    await pool.query(
+      `INSERT INTO tbl_cibil_prefill_logs
+       (mobile, full_name, email, pan, status, eligible, raw_response)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        mobile,
+        fullName,
+        email,
+        pan?.toUpperCase() || null,
+        "SUCCESS",
+        true,
+        response.data.data
+      ]
+    );
+
+    return res.status(200).json({
+      success: true,
+      eligible: true,
+      message: "User bureau record found.",
+    });
+
+  } catch (error) {
+    await pool.query(
+      `INSERT INTO tbl_cibil_prefill_logs
+       (mobile, status, eligible, failure_reason)
+       VALUES ($1, $2, $3, $4)`,
+      [
+        req.body.mobile,
+        "FAILED",
+        false,
+        error.code === "ECONNABORTED"
+          ? "TIMEOUT"
+          : "API_ERROR"
+      ]
+    );
+
+    console.error(
+      "Pre CIBIL Check Error:",
+      error?.response?.data || error
+    );
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to verify bureau details.",
+    });
+  }
+};
+
 // Check CIBIL Score
 export const checkCibilScore = async (req, res) => {
   try {
@@ -25,7 +185,50 @@ export const checkCibilScore = async (req, res) => {
       });
     }
 
-    // 🔹 Prepare CIBIL API Body (as per your format)
+    // Pre-check validation to ensure user has bureau data before allowing score check
+    const precheck = await pool.query(
+      `SELECT * FROM tbl_cibil_prefill_logs 
+      WHERE mobile = $1
+      AND status = 'SUCCESS'
+      AND created_at >= NOW() - INTERVAL '30 minutes'
+      ORDER BY created_at DESC
+      LIMIT 1`,
+      [mobile]
+    );
+
+    if (!precheck.rows.length) {
+      return res.status(400).json({
+        success: false,
+        message: "Pre-check expired. Please verify mobile again."
+      });
+    }
+
+    // User may enter different PAN manually, so we need to validate it against the pre-check response to prevent mismatch
+    const precheckData = precheck.rows[0]?.raw_response?.data;
+    const validPanList = precheckData?.pan_number || [];
+
+    if (
+      validPanList.length &&
+      !validPanList.includes(pan.toUpperCase())
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "PAN does not match bureau records."
+      });
+    }
+
+    // Optional: Validate name against bureau data to prevent mismatch (can be relaxed if needed)
+    const bureauName = precheckData?.full_name?.trim()?.toLowerCase();
+    const requestName = fullName?.trim()?.toLowerCase();
+
+    if (bureauName && bureauName !== requestName) {
+      return res.status(400).json({
+        success: false,
+        message: "Name does not match bureau records."
+      });
+    }
+
+    // 🔹 Prepare CIBIL API Body
     const cibilPayload = {
       api_id: process.env.CIBIL_API_ID,
       api_key: process.env.CIBIL_API_KEY,
@@ -39,7 +242,7 @@ export const checkCibilScore = async (req, res) => {
 
     // 🔹 Call External CIBIL API
     const cibilResponse = await axios.post(
-      process.env.CIBIL_URL,
+      `${process.env.CIBIL_URL}/srv3/credit-report/transunion`,
       cibilPayload,
       {
         headers: {
@@ -87,8 +290,12 @@ export const checkCibilScore = async (req, res) => {
       cibilPayload: cibilResponse.data,
     });
   } catch (err) {
-    console.error("CIBIL Check Error:", err);
-    return res.status(500).json({ message: "Internal server error." });
+    console.error("CIBIL Check Error:", err?.response?.data || err.message);
+
+    return res.status(err?.response?.status || 500).json({
+      success: false,
+      message: err?.response?.data?.message || "Unable to fetch CIBIL score.",
+    });
   }
 };
 
