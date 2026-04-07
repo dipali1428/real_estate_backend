@@ -1379,7 +1379,7 @@ export const verifyBankPennyDrop = async (req, res) => {
 
     if (!nameMatched) {
       return res.status(400).json({
-        message: "Bank account holder name does not match profile name",
+        message: `The entered name "${bankNameAtBank}" does not match your profile name. It appears to be a bank or company name. Please enter correct bank  as per your profile.`,
         account_holder_name: apiRes.data.name_at_bank,
       });
     }
@@ -2094,6 +2094,22 @@ export const createAgreement = async (req, res) => {
       });
     }
 
+    // 🔹 Check if agreement already exists
+    const existingAgreementQuery = `
+      SELECT id 
+      FROM tbl_dsa_agreements 
+      WHERE user_id = $1 
+      LIMIT 1;
+      `;
+
+    const { rows: existingAgreements } = await pool.query(existingAgreementQuery, [userId]);
+
+    if (existingAgreements.length > 0) {
+      return res.status(400).json({
+        message: "Agreement already created for this user.",
+      });
+    }
+
     if (!kyc.aadhaar_verified) {
       return res.status(400).json({
         message: "Aadhaar not verified.",
@@ -2144,7 +2160,7 @@ export const createAgreement = async (req, res) => {
     const lastName = nameParts[2] || "NA";
 
     const party_careoff = [middleName, lastName].filter(Boolean).join(" ") || "NA";
-    
+
     // 🔹 7. Build Payload
     const payload = {
       request_book_uuid: process.env.CASE_DOCKER_UUID,
@@ -2192,10 +2208,10 @@ export const createAgreement = async (req, res) => {
       send_for_external_filling: true,
 
       //  Paramter need to be added when razorpay is bypassed otherwise remove the razorpay parameter
-      razorpay: {
-        is_paid: true,
-        status: "verified",
-      },
+      // razorpay: {
+      //   is_paid: true,
+      //   status: "verified",
+      // },
 
       external_filling: {
         stage: 1,
@@ -2203,7 +2219,7 @@ export const createAgreement = async (req, res) => {
         email: user.email,
       },
 
-      auto_submit: true,
+      // auto_submit: true,
     };
 
     // 🔹 8. Call External API

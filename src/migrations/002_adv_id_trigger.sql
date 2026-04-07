@@ -26,8 +26,8 @@ FOR EACH ROW
 EXECUTE FUNCTION generate_adv_id();
 
 -- Use this query when sequence is mismatched
--- ALTER SEQUENCE adv_id_seq RESTART WITH 2696;
--- ALTER SEQUENCE public.tbl_registeredusers_id_seq RESTART WITH 2723;
+-- ALTER SEQUENCE adv_id_seq RESTART WITH 2797;
+-- ALTER SEQUENCE public.tbl_registeredusers_id_seq RESTART WITH 2832;
 
 -- ================= LIVE CHANGES (2026-02-12) =================
 
