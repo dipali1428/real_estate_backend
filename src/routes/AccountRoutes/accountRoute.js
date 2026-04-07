@@ -1,10 +1,14 @@
 import express from "express";
-import { authenticateToken } from "../../middleware/authMiddleware.js";
 
-import { getAccountsProfile } from "../../controllers/AccountsController/accountController.js";
+import profileRoutes from "./profile.routes.js";
+import dsaRoutes from "./dsa.routes.js";
 
 const router = express.Router();
 
-router.get("/accountProfile", authenticateToken, getAccountsProfile);
+// Profile Route
+router.use("/", profileRoutes);
+
+// DSA Route
+router.use("/", dsaRoutes);
 
 export default router;

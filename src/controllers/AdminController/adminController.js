@@ -1661,7 +1661,9 @@ export const getDSAKYCStatus = async (req, res) => {
         u.adv_id,
         u.name,
 
+        u.pan,
         u.pan_verified,
+        u.email,
         u.email_verified,
 
         k.bank_name,
@@ -1744,6 +1746,14 @@ export const updateDSAKYCStatus = async (req, res) => {
         message: "User ID is required"
       });
     }
+    // Fields belonging to tbl_registeredusers
+    const userTableFields = [
+      "pan",
+      "pan_verified",
+      "mobile",
+      "email",
+      "email_verified",
+    ];
 
     const allowedFields = [
       "bank_name",
@@ -1755,16 +1765,13 @@ export const updateDSAKYCStatus = async (req, res) => {
       "gst_number",
       "gst_verified",
       "kyc_completed",
-      "profile_image_key",
-      "profile_image_url",
-      "aadhaar_kyc_data",
-      "gst_kyc_data",
       "phone_number",
       "phone_verified",
       "pan_aadhaar_linked",
       "current_address"
     ];
 
+    const userKeys = Object.keys(payload).filter(k => userTableFields.includes(k));
     const keys = Object.keys(payload).filter(k => allowedFields.includes(k));
 
     if (keys.length === 0) {
@@ -1772,6 +1779,20 @@ export const updateDSAKYCStatus = async (req, res) => {
         success: false,
         message: "No valid fields provided"
       });
+    }
+
+    // 🔹 UPDATE tbl_registeredusers (if any field present)
+    if (userKeys.length > 0) {
+      const userUpdates = userKeys.map((key, i) => `${key} = $${i + 2}`);
+
+      const userValues = [user_id, ...userKeys.map(k => payload[k])];
+
+      const userQuery = `UPDATE tbl_registeredusers
+      SET ${userUpdates.join(", ")},
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = $1`;
+
+      await pool.query(userQuery, userValues);
     }
 
     const columns = ["user_id", ...keys];

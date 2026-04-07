@@ -2143,6 +2143,8 @@ export const createAgreement = async (req, res) => {
     const middleName = nameParts[1] || "NA";
     const lastName = nameParts[2] || "NA";
 
+    const party_careoff = [middleName, lastName].filter(Boolean).join(" ") || "NA";
+    
     // 🔹 7. Build Payload
     const payload = {
       request_book_uuid: process.env.CASE_DOCKER_UUID,
@@ -2184,10 +2186,12 @@ export const createAgreement = async (req, res) => {
         party_pan: user.pan || "",
         party_aadhaar: kyc.aadhaar_number || "",
         party_age: age ? String(age) : "",
+        party_careoff: party_careoff,
       },
 
       send_for_external_filling: true,
 
+      //  Paramter need to be added when razorpay is bypassed otherwise remove the razorpay parameter
       razorpay: {
         is_paid: true,
         status: "verified",
