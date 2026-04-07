@@ -13,6 +13,7 @@ import accountRoute from './routes/AccountRoutes/accountRoute.js';
 import unlistedRoutes from './unlisted/routes/index.js';
 import { startNewsCron } from './cron/newsCron.js';
 import customerRoutes from './customer/routes/customerRoutes.js';
+import productsRoutes from "./products/index.js"
 
 startNewsCron();
 
@@ -54,7 +55,7 @@ app.use('/api/accounts', accountRoute);
 // unlisted routes
 app.use('/api/unlisted', unlistedRoutes);
 app.use('/api/customer', customerRoutes);
-
+app.use('/api/products', productsRoutes);
 // ✅ Error handler
 app.use((err, req, res, next) => {
   console.error('Global Error:', err);
