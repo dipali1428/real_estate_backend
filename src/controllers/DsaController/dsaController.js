@@ -2242,10 +2242,11 @@ export const createAgreement = async (req, res) => {
     // 🔹 9. Save Agreement Record
     await pool.query(
       `INSERT INTO tbl_dsa_agreements (user_id, external_uuid, status, payment_method)
-       VALUES ($1, $2, $3, $4)`,
+      VALUES ($1, $2, $3, $4) RETURNING *`,
       [userId, response.data?.uuid || null, "created", payment_method]
     );
 
+    console.log("Agreement inserted:", rows[0]);
 
     // 🔹 10. Success Response
     return res.status(200).json({
