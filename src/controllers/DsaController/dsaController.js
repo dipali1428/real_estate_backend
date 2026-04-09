@@ -2090,7 +2090,6 @@ export const createAgreement = async (req, res) => {
 
     const user = userRows[0];
     const kyc = kycRows[0];
-    console.log("--------------- Validate Step 3 ---------------");
 
     // 🔹 3. Validate KYC
     if (!kyc || !kyc.kyc_completed) {
@@ -2120,7 +2119,6 @@ export const createAgreement = async (req, res) => {
         message: "Aadhaar not verified.",
       });
     }
-    console.log("--------------- Validate Step 4 ---------------");
 
     // 🔹 4. Extract Aadhaar Data
     const aadhaarData = kyc.aadhaar_kyc_data || {};
@@ -2149,8 +2147,6 @@ export const createAgreement = async (req, res) => {
         .filter(Boolean)
         .join(", ");
 
-    console.log("--------------- Validate Step 5 ---------------");
-
     // 🔹 5. Calculate Age
     let age = "";
     if (aadhaarData.date_of_birth) {
@@ -2161,8 +2157,6 @@ export const createAgreement = async (req, res) => {
       age = Math.abs(ageDate.getUTCFullYear() - 1970);
     }
 
-    console.log("--------------- Validate Step 6 ---------------");
-
     // 🔹 6. Split Name
     const nameParts = user.name?.trim().split(" ") || [];
     const firstName = nameParts[0] || "NA";
@@ -2170,8 +2164,6 @@ export const createAgreement = async (req, res) => {
     const lastName = nameParts[2] || "NA";
 
     const party_careoff = [middleName, lastName].filter(Boolean).join(" ") || "NA";
-
-    console.log("--------------- Validate Step 7 ---------------");
 
     // 🔹 7. Build Payload
     const payload = {
@@ -2250,6 +2242,15 @@ export const createAgreement = async (req, res) => {
         }
       );
       console.log("----------- RESPONSE DATA 9 :", response.data);
+
+
+      // 🔹 9. Save Agreement Record
+      const { rows } = await pool.query(
+        `INSERT INTO tbl_dsa_agreements (user_id, external_uuid, status, payment_method)
+        VALUES ($1, $2, $3, $4) RETURNING *`,
+        [userId, response.data?.uuid || null, "created", payment_method]
+      );
+
     } catch (error) {
       if (error.response) {
         console.log("Error Response:", error.response);
@@ -2259,14 +2260,6 @@ export const createAgreement = async (req, res) => {
         console.log("Error Message:", error.message);
       }
     }
-
-
-    // 🔹 9. Save Agreement Record
-    const { rows } = await pool.query(
-      `INSERT INTO tbl_dsa_agreements (user_id, external_uuid, status, payment_method)
-      VALUES ($1, $2, $3, $4) RETURNING *`,
-      [userId, response.data?.uuid || null, "created", payment_method]
-    );
 
     console.log("Agreement inserted:", rows[0]);
 
