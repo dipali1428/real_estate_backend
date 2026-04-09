@@ -2221,6 +2221,7 @@ export const createAgreement = async (req, res) => {
         stage: 1,
         name: user.name,
         email: user.email,
+        phone: user.mobile,
       },
 
       // auto_submit: true,
@@ -2241,7 +2242,7 @@ export const createAgreement = async (req, res) => {
     // 🔹 9. Save Agreement Record
     await pool.query(
       `INSERT INTO tbl_dsa_agreements (user_id, external_uuid, status, payment_method)
-       VALUES ($1, $2, $3)`,
+       VALUES ($1, $2, $3, $4)`,
       [userId, response.data?.uuid || null, "created", payment_method]
     );
 
