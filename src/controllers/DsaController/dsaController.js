@@ -2099,20 +2099,20 @@ export const createAgreement = async (req, res) => {
     }
 
     // 🔹 Check if agreement already exists
-    // const existingAgreementQuery = `
-    //   SELECT id 
-    //   FROM tbl_dsa_agreements 
-    //   WHERE user_id = $1 
-    //   LIMIT 1;
-    //   `;
+    const existingAgreementQuery = `
+      SELECT id 
+      FROM tbl_dsa_agreements 
+      WHERE user_id = $1 
+      LIMIT 1;
+      `;
 
-    // const { rows: existingAgreements } = await pool.query(existingAgreementQuery, [userId]);
+    const { rows: existingAgreements } = await pool.query(existingAgreementQuery, [userId]);
 
-    // if (existingAgreements.length > 0) {
-    //   return res.status(400).json({
-    //     message: "Agreement already created for this user.",
-    //   });
-    // }
+    if (existingAgreements.length > 0) {
+      return res.status(400).json({
+        message: "Agreement already created for this user.",
+      });
+    }
 
     if (!kyc.aadhaar_verified) {
       return res.status(400).json({
@@ -2226,7 +2226,6 @@ export const createAgreement = async (req, res) => {
 
       // auto_submit: true,
     };
-    console.log("--------------- Validate Step 8 ---------------");
 
     // 🔹 8. Call External API
     const response = await axios.post(
@@ -2239,15 +2238,13 @@ export const createAgreement = async (req, res) => {
         },
       }
     );
-    console.log("----------- RESPONSE DATA ->  Executed");
 
     // 🔹 9. Save Agreement Record
-    const { rows } = await pool.query(
+    await pool.query(
       `INSERT INTO tbl_dsa_agreements (user_id, external_uuid, status, payment_method)
         VALUES ($1, $2, $3, $4) RETURNING *`,
       [userId, response.data?.uuid || null, "created", payment_method]
     );
-    console.log("Agreement inserted:", rows[0]);
 
     // 🔹 10. Success Response
     return res.status(200).json({
