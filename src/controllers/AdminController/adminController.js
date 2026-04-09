@@ -135,15 +135,6 @@ export const downloadDSAList = async (req, res) => {
 
 // 🔹 GET DSA LIST
 export const getALLData = async (req, res) => {
-  const userRole = req.user?.role;
-
-  // 2. Security Check: Ensure role exists AND matches the required admin value
-  if (!userRole || userRole !== "ADMIN") {
-    return res.status(403).json({
-      success: false,
-      message: "Access denied.",
-    });
-  }
 
   try {
     const query = `
@@ -168,15 +159,6 @@ export const getALLData = async (req, res) => {
 
 // 🔹 GET OTHER ROLE LIST
 export const getRoleList = async (req, res) => {
-  const userRole = req.user?.role;
-
-  // 2. Security Check: Ensure role exists AND matches the required admin value
-  if (!userRole || userRole !== "ADMIN") {
-    return res.status(403).json({
-      success: false,
-      message: "Access denied.",
-    });
-  }
 
   try {
     const query = `
@@ -457,16 +439,6 @@ export const deleteDSAUser = async (req, res) => {
 // 🔹 GET CONTACT US ENQUIRY
 export const getContactUs = async (req, res) => {
   try {
-    const userRole = req.user?.role;
-
-    // 2. Security Check: Ensure role exists AND matches the required admin value
-    if (!userRole || (userRole !== "ADMIN" && userRole !== "HR")) {
-      return res.status(403).json({
-        success: false,
-        message: "Access denied.",
-      });
-    }
-
     const query = `
       SELECT 
         enquiry_id,
@@ -1029,12 +1001,6 @@ export const addRoleUser = async (req, res) => {
 
 export const getCibilRequests = async (req, res) => {
   try {
-    if (req.user.role !== "ADMIN") {
-      return res.status(403).json({
-        success: false,
-        message: "Access denied",
-      });
-    }
     const query = `SELECT * FROM tbl_cibil_requests ORDER BY ID DESC`;
     const { rows } = await pool.query(query);
 

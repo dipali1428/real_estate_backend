@@ -8,7 +8,7 @@ import { getDSAList, updateDSAUser, deleteDSAUser, getUnassignedDSAs, getAssigne
 const router = express.Router();
 
 // Get/Download DSA list, Update, Delete 
-router.get("/dsalist", authenticateToken, requireAdmin, getDSAList);
+router.get("/dsalist", authenticateToken, requireAdminAndDirector, getDSAList);
 router.get("/dsalist/download", authenticateToken, requireAdmin, downloadDSAList);
 router.put("/dsalist/:id", authenticateToken, requireAdmin, updateDSAUser);
 router.delete("/dsalist/:id", authenticateToken, requireAdmin, deleteDSAUser);

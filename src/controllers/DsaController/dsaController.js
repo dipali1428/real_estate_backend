@@ -31,9 +31,11 @@ export const getProfile = async (req, res) => {
     `;
 
     const query2 = `SELECT * FROM tbl_dsa_kyc WHERE user_id = $1`;
+    const query3 = `SELECT status FROM tbl_dsa_agreements WHERE user_id = $1`;
 
     const { rows } = await pool.query(query, [userId]);
     const kycDetails = await pool.query(query2, [userId]);
+    const agreementStatus = await pool.query(query3, [userId]);
 
     if (rows.length === 0)
       return res.status(404).json({ message: "User not found." });
@@ -42,6 +44,7 @@ export const getProfile = async (req, res) => {
       message: "Profile fetched successfully.",
       user: rows[0],
       kycDetails: kycDetails.rows[0] || null,
+      agreementStatus: agreementStatus.rows[0]?.status || null,
     });
   } catch (err) {
     console.error("Profile Error:", err);
@@ -2056,6 +2059,7 @@ export const getReferralCode = async (req, res) => {
 export const createAgreement = async (req, res) => {
   try {
     const userId = req.user?.id;
+    const { payment_method } = req.body;
 
     if (!userId) {
       return res.status(400).json({ message: "User ID missing in token." });
@@ -2236,9 +2240,9 @@ export const createAgreement = async (req, res) => {
 
     // 🔹 9. Save Agreement Record
     await pool.query(
-      `INSERT INTO tbl_dsa_agreements (user_id, external_uuid, status)
+      `INSERT INTO tbl_dsa_agreements (user_id, external_uuid, status, payment_method)
        VALUES ($1, $2, $3)`,
-      [userId, response.data?.uuid || null, "created"]
+      [userId, response.data?.uuid || null, "created", payment_method]
     );
 
 
