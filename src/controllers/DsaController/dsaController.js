@@ -2251,7 +2251,13 @@ export const createAgreement = async (req, res) => {
       );
       console.log("----------- RESPONSE DATA 9 :", response.data);
     } catch (error) {
-      console.log("Error :", error);
+      if (error.response) {
+        console.log("Error Response:", error.response);
+      } else if (error.request) {
+        console.log("Error Request :", error.request);
+      } else {
+        console.log("Error Message:", error.message);
+      }
     }
 
 
