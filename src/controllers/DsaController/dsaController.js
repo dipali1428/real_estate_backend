@@ -2226,42 +2226,28 @@ export const createAgreement = async (req, res) => {
 
       // auto_submit: true,
     };
-
     console.log("--------------- Validate Step 8 ---------------");
 
     // 🔹 8. Call External API
-    try {
-      const response = await axios.post(
-        `${process.env.CASE_DOCKER_URL}/external/playbook/requests/`,
-        payload,
-        {
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${process.env.CASE_DOCKER_API_KEY}`,
-          },
-        }
-      );
-      console.log("----------- RESPONSE DATA 9 :", response.data);
-
-
-      // 🔹 9. Save Agreement Record
-      const { rows } = await pool.query(
-        `INSERT INTO tbl_dsa_agreements (user_id, external_uuid, status, payment_method)
-        VALUES ($1, $2, $3, $4) RETURNING *`,
-        [userId, response.data?.uuid || null, "created", payment_method]
-      );
-      console.log("Agreement inserted:", rows[0]);
-
-    } catch (error) {
-      if (error.response) {
-        console.log("Error Response:", error.response);
-      } else if (error.request) {
-        console.log("Error Request :", error.request);
-      } else {
-        console.log("Error Message:", error.message);
+    const response = await axios.post(
+      `${process.env.CASE_DOCKER_URL}/external/playbook/requests/`,
+      payload,
+      {
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${process.env.CASE_DOCKER_API_KEY}`,
+        },
       }
-    }
+    );
+    console.log("----------- RESPONSE DATA ->  Executed");
 
+    // 🔹 9. Save Agreement Record
+    const { rows } = await pool.query(
+      `INSERT INTO tbl_dsa_agreements (user_id, external_uuid, status, payment_method)
+        VALUES ($1, $2, $3, $4) RETURNING *`,
+      [userId, response.data?.uuid || null, "created", payment_method]
+    );
+    console.log("Agreement inserted:", rows[0]);
 
     // 🔹 10. Success Response
     return res.status(200).json({
