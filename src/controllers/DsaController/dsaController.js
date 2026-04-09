@@ -2250,6 +2250,7 @@ export const createAgreement = async (req, res) => {
         VALUES ($1, $2, $3, $4) RETURNING *`,
         [userId, response.data?.uuid || null, "created", payment_method]
       );
+      console.log("Agreement inserted:", rows[0]);
 
     } catch (error) {
       if (error.response) {
@@ -2261,7 +2262,6 @@ export const createAgreement = async (req, res) => {
       }
     }
 
-    console.log("Agreement inserted:", rows[0]);
 
     // 🔹 10. Success Response
     return res.status(200).json({
