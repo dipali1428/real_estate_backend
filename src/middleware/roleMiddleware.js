@@ -80,3 +80,12 @@ export const requireAdminAndDirector = (req, res, next) => {
   }
   next();
 };
+
+export const requiredAccounts = (req, res, next) => {
+  if (req.user.role !== "ACCOUNTS") {
+    return res
+      .status(403)
+      .json({ message: "Access denied. Accounts only." });
+  }
+  next();
+};

@@ -1,7 +1,10 @@
 import express from "express";
-import { checkCibilScore, downloadCibilReport } from "../controllers/cibilController.js";
+import { checkCibilScore, downloadCibilReport, preCheckCibilRequest } from "../controllers/cibilController.js";
 
 const router = express.Router();
+
+// 🔹 POST → PRE-CHECK CIBIL REQUEST
+router.post("/precheck", preCheckCibilRequest);
 
 // 🔹 POST → CHECK CIBIL SCORE
 router.post("/check", checkCibilScore);

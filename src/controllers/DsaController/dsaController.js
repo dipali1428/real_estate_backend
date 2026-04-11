@@ -31,9 +31,11 @@ export const getProfile = async (req, res) => {
     `;
 
     const query2 = `SELECT * FROM tbl_dsa_kyc WHERE user_id = $1`;
+    const query3 = `SELECT status FROM tbl_dsa_agreements WHERE user_id = $1`;
 
     const { rows } = await pool.query(query, [userId]);
     const kycDetails = await pool.query(query2, [userId]);
+    const agreementStatus = await pool.query(query3, [userId]);
 
     if (rows.length === 0)
       return res.status(404).json({ message: "User not found." });
@@ -42,6 +44,7 @@ export const getProfile = async (req, res) => {
       message: "Profile fetched successfully.",
       user: rows[0],
       kycDetails: kycDetails.rows[0] || null,
+      agreementStatus: agreementStatus.rows[0]?.status || null,
     });
   } catch (err) {
     console.error("Profile Error:", err);
@@ -545,7 +548,6 @@ export const createDetailLead = async (req, res) => {
       !product_type ||
       !sub_category ||
       !client?.name ||
-      !client?.mobile ||
       !form_data
     ) {
       return res.status(400).json({
@@ -554,19 +556,36 @@ export const createDetailLead = async (req, res) => {
       });
     }
 
-    // 🚫 DUPLICATE CHECK
+    // ✅ 2. SANITIZE INPUT
+    const mobile =
+      !client.mobile || client.mobile === "NA"
+        ? null
+        : client.mobile.trim();
+
+    const email =
+      !client.email || client.email === "NA"
+        ? null
+        : client.email.trim().toLowerCase();
+
+    const name = client.name
+      ?.trim()
+      .replace(/\s+/g, " ")
+      .toLowerCase()
+      .replace(/\b\w/g, (c) => c.toUpperCase()); // capitalize each word
+
+    // 🚫 DUPLICATE CHECK (FIXED)
     const duplicateCheck = await pool.query(`
-    SELECT id, detail_lead_id
-    FROM tbl_detail_leads
-    WHERE contact_number = $1
-      AND (
-        email = $2 OR $2 IS NULL
-      )
-      AND LOWER(sub_category) = LOWER($3)
-      AND lead_status != 'REJECTED'
-    LIMIT 1
-    `,
-      [client.mobile, client.email || null, sub_category],
+      SELECT id, detail_lead_id
+      FROM tbl_detail_leads
+      WHERE contact_number = $1::VARCHAR
+        AND (
+          email = $2::VARCHAR OR $2::VARCHAR IS NULL
+        )
+        AND LOWER(sub_category) = LOWER($3::VARCHAR)
+        AND lead_status != 'REJECTED'
+      LIMIT 1
+      `,
+      [mobile, email, sub_category]
     );
 
     if (duplicateCheck.rows.length > 0) {
@@ -588,8 +607,7 @@ export const createDetailLead = async (req, res) => {
     }
 
     // 2️⃣ Assign RM
-    const rmRes = await pool.query(
-      `
+    const rmRes = await pool.query(`
       SELECT id
       FROM tbl_registeredusers
       WHERE role = 'RM'
@@ -682,9 +700,9 @@ export const createDetailLead = async (req, res) => {
         department,
         product_type,
         sub_category,
-        client.name,
-        client.mobile,
-        client.email || null,
+        name,
+        mobile,
+        email,
         status,
         meta.is_self_login ?? false,
         form_data,
@@ -1364,7 +1382,7 @@ export const verifyBankPennyDrop = async (req, res) => {
 
     if (!nameMatched) {
       return res.status(400).json({
-        message: "Bank account holder name does not match profile name",
+        message: `The entered name "${bankNameAtBank}" does not match your profile name. It appears to be a bank or company name. Please enter correct bank  as per your profile.`,
         account_holder_name: apiRes.data.name_at_bank,
       });
     }
@@ -2041,6 +2059,7 @@ export const getReferralCode = async (req, res) => {
 export const createAgreement = async (req, res) => {
   try {
     const userId = req.user?.id;
+    const { payment_method } = req.body;
 
     if (!userId) {
       return res.status(400).json({ message: "User ID missing in token." });
@@ -2076,6 +2095,22 @@ export const createAgreement = async (req, res) => {
     if (!kyc || !kyc.kyc_completed) {
       return res.status(400).json({
         message: "KYC not completed. Agreement cannot be created.",
+      });
+    }
+
+    // 🔹 Check if agreement already exists
+    const existingAgreementQuery = `
+      SELECT id 
+      FROM tbl_dsa_agreements 
+      WHERE user_id = $1 
+      LIMIT 1;
+      `;
+
+    const { rows: existingAgreements } = await pool.query(existingAgreementQuery, [userId]);
+
+    if (existingAgreements.length > 0) {
+      return res.status(400).json({
+        message: "Agreement already created for this user.",
       });
     }
 
@@ -2128,6 +2163,8 @@ export const createAgreement = async (req, res) => {
     const middleName = nameParts[1] || "NA";
     const lastName = nameParts[2] || "NA";
 
+    const party_careoff = [middleName, lastName].filter(Boolean).join(" ") || "NA";
+
     // 🔹 7. Build Payload
     const payload = {
       request_book_uuid: process.env.CASE_DOCKER_UUID,
@@ -2169,22 +2206,25 @@ export const createAgreement = async (req, res) => {
         party_pan: user.pan || "",
         party_aadhaar: kyc.aadhaar_number || "",
         party_age: age ? String(age) : "",
+        party_careoff: party_careoff,
       },
 
       send_for_external_filling: true,
 
-      razorpay: {
-        is_paid: true,
-        status: "verified",
-      },
+      //  Paramter need to be added when razorpay is bypassed otherwise remove the razorpay parameter
+      // razorpay: {
+      //   is_paid: true,
+      //   status: "verified",
+      // },
 
       external_filling: {
         stage: 1,
         name: user.name,
         email: user.email,
+        phone: user.mobile,
       },
 
-      auto_submit: true,
+      // auto_submit: true,
     };
 
     // 🔹 8. Call External API
@@ -2201,11 +2241,10 @@ export const createAgreement = async (req, res) => {
 
     // 🔹 9. Save Agreement Record
     await pool.query(
-      `INSERT INTO tbl_dsa_agreements (user_id, external_uuid, status)
-       VALUES ($1, $2, $3)`,
-      [userId, response.data?.uuid || null, "created"]
+      `INSERT INTO tbl_dsa_agreements (user_id, external_uuid, status, payment_method)
+        VALUES ($1, $2, $3, $4) RETURNING *`,
+      [userId, response.data?.uuid || null, "created", payment_method]
     );
-
 
     // 🔹 10. Success Response
     return res.status(200).json({

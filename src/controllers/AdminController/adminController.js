@@ -94,17 +94,47 @@ export const getDSAList = async (req, res) => {
   }
 };
 
-// 🔹 GET DSA LIST
-export const getALLData = async (req, res) => {
-  const userRole = req.user?.role;
+// Download DSA List
+export const downloadDSAList = async (req, res) => {
 
-  // 2. Security Check: Ensure role exists AND matches the required admin value
-  if (!userRole || userRole !== "ADMIN") {
-    return res.status(403).json({
+  try {
+    const query = `
+      SELECT 
+        id,
+        adv_id,
+        name,
+        email,
+        mobile,
+        pan,
+        city,
+        head,
+        category,
+        role,
+        date_joined,
+        updated_at
+      FROM tbl_registeredusers
+      WHERE role = 'DSA'
+      ORDER BY id DESC;
+    `;
+
+    const { rows } = await pool.query(query);
+
+    return res.status(200).json({
+      success: true,
+      count: rows.length,
+      dsalist: rows,
+    });
+  } catch (err) {
+    console.error("Error fetching DSA list:", err);
+    return res.status(500).json({
       success: false,
-      message: "Access denied.",
+      message: "Internal server error.",
     });
   }
+};
+
+// 🔹 GET DSA LIST
+export const getALLData = async (req, res) => {
 
   try {
     const query = `
@@ -129,15 +159,6 @@ export const getALLData = async (req, res) => {
 
 // 🔹 GET OTHER ROLE LIST
 export const getRoleList = async (req, res) => {
-  const userRole = req.user?.role;
-
-  // 2. Security Check: Ensure role exists AND matches the required admin value
-  if (!userRole || userRole !== "ADMIN") {
-    return res.status(403).json({
-      success: false,
-      message: "Access denied.",
-    });
-  }
 
   try {
     const query = `
@@ -418,16 +439,6 @@ export const deleteDSAUser = async (req, res) => {
 // 🔹 GET CONTACT US ENQUIRY
 export const getContactUs = async (req, res) => {
   try {
-    const userRole = req.user?.role;
-
-    // 2. Security Check: Ensure role exists AND matches the required admin value
-    if (!userRole || (userRole !== "ADMIN" && userRole !== "HR")) {
-      return res.status(403).json({
-        success: false,
-        message: "Access denied.",
-      });
-    }
-
     const query = `
       SELECT 
         enquiry_id,
@@ -783,7 +794,8 @@ export const getAssignedDSAsWithRM = async (req, res) => {
         ON dsa.referred_by_rm = rm.id
 
       WHERE dsa.role = 'DSA'
-        AND (
+      AND dsa.referred_by_rm IS NOT NULL
+      AND (
           dsa.name ILIKE $1 OR
           dsa.email ILIKE $1 OR
           dsa.mobile ILIKE $1 OR
@@ -989,12 +1001,6 @@ export const addRoleUser = async (req, res) => {
 
 export const getCibilRequests = async (req, res) => {
   try {
-    if (req.user.role !== "ADMIN") {
-      return res.status(403).json({
-        success: false,
-        message: "Access denied",
-      });
-    }
     const query = `SELECT * FROM tbl_cibil_requests ORDER BY ID DESC`;
     const { rows } = await pool.query(query);
 
@@ -1621,7 +1627,9 @@ export const getDSAKYCStatus = async (req, res) => {
         u.adv_id,
         u.name,
 
+        u.pan,
         u.pan_verified,
+        u.email,
         u.email_verified,
 
         k.bank_name,
@@ -1704,6 +1712,14 @@ export const updateDSAKYCStatus = async (req, res) => {
         message: "User ID is required"
       });
     }
+    // Fields belonging to tbl_registeredusers
+    const userTableFields = [
+      "pan",
+      "pan_verified",
+      "mobile",
+      "email",
+      "email_verified",
+    ];
 
     const allowedFields = [
       "bank_name",
@@ -1715,16 +1731,13 @@ export const updateDSAKYCStatus = async (req, res) => {
       "gst_number",
       "gst_verified",
       "kyc_completed",
-      "profile_image_key",
-      "profile_image_url",
-      "aadhaar_kyc_data",
-      "gst_kyc_data",
       "phone_number",
       "phone_verified",
       "pan_aadhaar_linked",
       "current_address"
     ];
 
+    const userKeys = Object.keys(payload).filter(k => userTableFields.includes(k));
     const keys = Object.keys(payload).filter(k => allowedFields.includes(k));
 
     if (keys.length === 0) {
@@ -1732,6 +1745,20 @@ export const updateDSAKYCStatus = async (req, res) => {
         success: false,
         message: "No valid fields provided"
       });
+    }
+
+    // 🔹 UPDATE tbl_registeredusers (if any field present)
+    if (userKeys.length > 0) {
+      const userUpdates = userKeys.map((key, i) => `${key} = $${i + 2}`);
+
+      const userValues = [user_id, ...userKeys.map(k => payload[k])];
+
+      const userQuery = `UPDATE tbl_registeredusers
+      SET ${userUpdates.join(", ")},
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = $1`;
+
+      await pool.query(userQuery, userValues);
     }
 
     const columns = ["user_id", ...keys];
