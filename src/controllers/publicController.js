@@ -5,8 +5,9 @@ import {
   getCustomerSubCategoryPrefix,
 } from "../utils/generateFinancialYear.js";
 
-import { searchFunds, getFundDetailsByCode } from "../services/mfService.js";
-import { fetchMarketIndices } from "../services/marketService.js";
+// import { searchFunds, getFundDetailsByCode } from "../services/mfService.js";
+import * as mfApiService from "../services/mfApiService.js";
+// import { fetchMarketIndices } from "../services/marketService.jS";
 const otpStore = new Map();
 
 export const createCustomerDetailLead = async (req, res) => {
@@ -188,7 +189,7 @@ export const searchMutualFunds = async (req, res) => {
   }
 
   try {
-    const results = await searchFunds(query);
+    const results = await mfApiService.searchFunds(query);
     res.json(results);
   } catch (error) {
     res.status(500).json({
@@ -203,7 +204,7 @@ export const getFundDetails = async (req, res) => {
   const { schemeCode } = req.params;
 
   try {
-    const details = await getFundDetailsByCode(schemeCode);
+    const details = await mfApiService.getFullFundDetails(schemeCode);
     res.json(details);
   } catch (error) {
     res.status(500).json({
