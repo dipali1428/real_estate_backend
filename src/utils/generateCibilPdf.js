@@ -22,8 +22,18 @@ export const generateCibilPdf = async (reportData) => {
       ?.TrueLinkCreditReport;
 
   const borrower = report?.Borrower || {};
-  const tradelines = report?.TradeLinePartition || [];
-  const inquiries = report?.InquiryPartition || [];
+
+  let tradelines = report?.TradeLinePartition || [];
+  if (!Array.isArray(tradelines)) {
+    tradelines = tradelines ? [tradelines] : [];
+  }
+
+
+  let inquiries = report?.InquiryPartition || [];
+  if (!Array.isArray(inquiries)) {
+    inquiries = inquiries ? [inquiries] : [];
+  }
+
   const score = borrower?.CreditScore?.riskScore || "-";
 
   const activeLoans = tradelines.filter((t) => !t?.Tradeline?.dateClosed);
@@ -242,7 +252,7 @@ ${tradelines
         if (!Array.isArray(history)) {
           history = history ? [history] : [];
         }
-        
+
         // const sorted = [...history].sort(
         //   (a, b) => new Date(a.date) - new Date(b.date)
         // );
