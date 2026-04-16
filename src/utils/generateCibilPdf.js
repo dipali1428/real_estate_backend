@@ -228,21 +228,31 @@ ${tradelines
   <td>₹ ${Number(t?.Tradeline?.currentBalance || 0).toLocaleString()}</td>
   <td>₹ ${Number(t?.Tradeline?.GrantedTrade?.amountPastDue || 0).toLocaleString()}</td>
 </tr>
-`,
-      )
-      .join("")}
+`,).join("")}
 </table>
 
 <h3>Payment History</h3>
 ${tradelines
       .map((t) => {
 
-        const history =
+        let history =
           t?.Tradeline?.GrantedTrade?.PayStatusHistory?.MonthlyPayStatus || [];
 
-        const sorted = [...history].sort(
-          (a, b) => new Date(a.date) - new Date(b.date)
-        );
+        // ✅ ADD THIS SAFETY BLOCK
+        if (!Array.isArray(history)) {
+          history = history ? [history] : [];
+        }
+        
+        // const sorted = [...history].sort(
+        //   (a, b) => new Date(a.date) - new Date(b.date)
+        // );
+        const sorted = history.length && history[0]?.date
+          ? [...history].sort(
+            (a, b) =>
+              new Date((a?.date || "").replace("+05:30", "")) -
+              new Date((b?.date || "").replace("+05:30", ""))
+          )
+          : history;
 
         const grid = sorted
           .map((m) => {
