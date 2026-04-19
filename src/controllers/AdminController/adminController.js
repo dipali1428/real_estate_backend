@@ -2,6 +2,7 @@ import pool from "../../config/db.js";
 import bcrypt from "bcrypt";
 import { Parser } from "json2csv";
 import XLSX from "xlsx";
+import { s3 } from "../../config/s3.js";
 
 // 🔹 GET DSA LIST
 export const getDSAList = async (req, res) => {
@@ -1017,6 +1018,46 @@ export const getCibilRequests = async (req, res) => {
   }
 };
 
+export const getCibilPrefillLogs = async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT 
+        request_id,
+        full_name,
+        email,
+        pan,
+        mobile,
+        status,
+        raw_response,
+        eligible,
+        failure_reason,
+        created_at
+      FROM tbl_cibil_prefill_logs
+      ORDER BY created_at DESC`
+    );
+
+    if (!result.rows || result.rows.length === 0) {
+      return res.status(200).json({
+        message: "No prefill logs found",
+        data: []
+      });
+    }
+
+    return res.status(200).json({
+      count: result.rowCount,
+      data: result.rows
+    });
+
+  } catch (err) {
+    console.error("Cibil Prefill Logs Error:", err);
+
+    return res.status(500).json({
+      message: "Failed to fetch prefill logs",
+      error: err.message // helpful for debugging (remove in prod if needed)
+    });
+  }
+};
+
 // 🔹 GET ALL DETAIL LEADS (ADMIN ONLY) WITH PAGINATION
 export const getAllDetailLeads = async (req, res) => {
   try {
@@ -1793,5 +1834,44 @@ export const updateDSAKYCStatus = async (req, res) => {
       success: false,
       message: "Failed to update KYC"
     });
+  }
+};
+
+export const deleteCampaign = async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+
+    if (!id) {
+      return res.status(400).json({ message: "Invalid ID" });
+    }
+
+    // 1. Get image key
+    const result = await pool.query(
+      `SELECT image_key FROM tbl_marketing_campaigns WHERE id = $1`,
+      [id]
+    );
+
+    if (!result.rows.length) {
+      return res.status(404).json({ message: "Campaign not found" });
+    }
+
+    const key = result.rows[0].image_key;
+
+    // 2. Delete from S3
+    await s3.deleteObject({
+      Bucket: process.env.S3_BUCKET_NAME,
+      Key: key,
+    }).promise();
+
+    // 3. Delete from DB
+    await pool.query(
+      `DELETE FROM tbl_marketing_campaigns WHERE id = $1`,
+      [id]
+    );
+
+    res.json({ message: "Campaign deleted successfully" });
+
+  } catch (err) {
+    res.status(500).json({ message: err.message });
   }
 };

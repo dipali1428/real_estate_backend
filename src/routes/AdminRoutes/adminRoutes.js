@@ -9,6 +9,7 @@ import roleRoutes from "./role.route.js";
 import contactRoutes from "./contactus.route.js";
 import ticketRoutes from "./ticket.route.js";
 import miscRoutes from "./misc.route.js";
+import templateRoutes from "./template.routes.js";
 
 const router = express.Router();
 
@@ -38,5 +39,8 @@ router.use("/", ticketRoutes);
 
 // Misc Routes
 router.use("/", miscRoutes);
+
+// Template Routes
+router.use("/", templateRoutes);
 
 export default router;

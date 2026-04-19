@@ -4,7 +4,6 @@ import dotenv from "dotenv";
 dotenv.config();
 
 const { Pool } = pg;
-// console.log("🔥 Connected DB:", process.env.DB_NAME);
 
 const isProduction = process.env.NODE_ENV === "production";
 

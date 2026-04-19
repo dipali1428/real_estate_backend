@@ -10,6 +10,7 @@ import adminRoutes from './routes/AdminRoutes/adminRoutes.js';
 import rmRoutes from './routes/RmRoutes/rmRoutes.js';
 import deptRoutes from './routes/DeptRoutes/deptRoutes.js';
 import accountRoute from './routes/AccountRoutes/accountRoute.js';
+import directorRoutes from './routes/DirectorRoutes/directorRoutes.js';
 import unlistedRoutes from './unlisted/routes/index.js';
 import { startNewsCron } from './cron/newsCron.js';
 import customerRoutes from './customer/routes/customerRoutes.js';
@@ -52,6 +53,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/rm', rmRoutes);
 app.use('/api/department', deptRoutes);
 app.use('/api/accounts', accountRoute);
+app.use('/api/director', directorRoutes);
 
 // unlisted routes
 app.use('/api/unlisted', unlistedRoutes);

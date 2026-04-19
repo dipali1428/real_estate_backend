@@ -2323,3 +2323,64 @@ export const getMyReferrals = async (req, res) => {
     return res.status(500).json({ message: "Internal server error." });
   }
 };
+
+export const getCampaigns = async (req, res) => {
+  try {
+    const { category, subCategory } = req.query;
+
+    let query = `SELECT * FROM tbl_marketing_campaigns WHERE 1=1`;
+    const values = [];
+
+    if (category) {
+      values.push(category);
+      query += ` AND category = $${values.length}`;
+    }
+
+    if (subCategory) {
+      values.push(subCategory);
+      query += ` AND sub_category = $${values.length}`;
+    }
+
+    query += ` ORDER BY created_at DESC`;
+
+    const result = await pool.query(query, values);
+
+    res.json(result.rows);
+
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+export const getDownloadUrl = async (req, res) => {
+  try {
+    const id = req.params.id;
+
+    if (!id) {
+      return res.status(400).json({ message: "Invalid Data" });
+    }
+
+    const result = await pool.query(
+      `SELECT image_key FROM tbl_marketing_campaigns WHERE id = $1`,
+      [id]
+    );
+
+    if (!result.rows.length) {
+      return res.status(404).json({
+        message: `Campaign not found for id ${id}`
+      });
+    }
+    const key = result.rows[0].image_key;
+
+    const url = s3.getSignedUrl("getObject", {
+      Bucket: process.env.S3_BUCKET_NAME,
+      Key: key,
+      Expires: 300, // 5 min
+    });
+
+    res.json({ url });
+
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};

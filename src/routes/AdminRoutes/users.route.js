@@ -13,6 +13,6 @@ const router = express.Router();
 router.get("/getalldata", authenticateToken, requireAdminAndDirector, getALLData);
 
 // Upload All Users via CSV
-router.post("/upload-users-csv", authenticateToken, uploadCSV.single('file'), uploadCSVToDB);
+router.post("/upload-users-csv", authenticateToken, requireAdmin, uploadCSV.single('file'), uploadCSVToDB);
 
 export default router;
