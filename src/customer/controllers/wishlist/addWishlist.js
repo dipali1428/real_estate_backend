@@ -6,7 +6,8 @@ export const addWishlist = async (req, res) => {
 
     const {
       product_type,
-      product_id
+      product_id,
+      product_name
     } = req.body;
 
     const existing = await pool.query(
@@ -38,7 +39,18 @@ export const addWishlist = async (req, res) => {
 
       product = share.rows[0];
     }
+    else if (product_type === "mutual_fund") {
+      const { nav, risk } = req.body;
 
+      // ✅ Store minimal data (NO API CALL)
+      product = {
+        product_name: product_name || "Mutual Fund",
+        scheme_code: product_id,
+        nav: nav || null,
+        risk: risk || null,
+        is_fallback: true
+      };
+    }
     if (!product) {
       return res.status(404).json({
         success: false,
@@ -46,29 +58,26 @@ export const addWishlist = async (req, res) => {
       });
     }
 
-    const result = await pool.query(
-      `
-      INSERT INTO tbl_wishlist
-      (
-        user_id,
-        product_type,
-        product_id,
-        product_name,
-        product_data
-      )
-      VALUES ($1,$2,$3,$4,$5)
-      RETURNING *
-      `,
+    const result = await pool.query(`
+      INSERT INTO tbl_wishlist(
+    user_id,
+    product_type,
+    product_id,
+    product_name,
+    product_data)
+    VALUES ($1,$2,$3,$4,$5)
+    RETURNING *
+    `,
       [
         user_id,
         product_type,
         product_id,
-        product.shares_name,
-        product
+        product.shares_name || product.product_name, // ✅ single name
+        JSON.stringify(product)
       ]
     );
 
-    res.status(201).json({
+    res.status(200).json({
       success: true,
       message: "Added to wishlist successfully",
       data: result.rows[0]
