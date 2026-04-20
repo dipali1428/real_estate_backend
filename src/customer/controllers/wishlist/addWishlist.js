@@ -40,9 +40,9 @@ export const addWishlist = async (req, res) => {
       product = share.rows[0];
     }
     else if (product_type === "mutual_fund") {
+
       const { nav, risk } = req.body;
 
-      // ✅ Store minimal data (NO API CALL)
       product = {
         product_name: product_name || "Mutual Fund",
         scheme_code: product_id,
@@ -50,7 +50,20 @@ export const addWishlist = async (req, res) => {
         risk: risk || null,
         is_fallback: true
       };
+    } else if (product_type === "pms") {
+
+      const { category, returns, min_investments, risk_level } = req.body;
+
+      product = {
+        product_name: product_name || "PMS Fund",
+        product_id: product_id,
+        category: category || null,
+        returns: returns || null,
+        min_investments: min_investments || null,
+        risk_level: risk_level | null,
+      };
     }
+
     if (!product) {
       return res.status(404).json({
         success: false,
@@ -72,7 +85,7 @@ export const addWishlist = async (req, res) => {
         user_id,
         product_type,
         product_id,
-        product.shares_name || product.product_name, // ✅ single name
+        product.shares_name || product.product_name,
         JSON.stringify(product)
       ]
     );
