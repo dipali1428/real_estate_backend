@@ -9,20 +9,22 @@ import adminDashboard from "../../controllers/adminController/adminDashboard.con
 // import { getAllCompanies,addCompany, updateCompany,deleteCompany,} from "../../controllers/adminController/adminCompany.controller.js";
 
 // Users
-import { getAllUsers,addUser, updateUser, deleteUser} from "../../controllers/adminController/adminUsers.controller.js";
+import { getAllUsers, addUser, updateUser, deleteUser } from "../../controllers/adminController/adminUsers.controller.js";
 
 
 // Transactions
-import { getAllTransactions,getPendingTransactions, approveTransaction,rejectTransaction,addTransaction,} from "../../controllers/adminController/adminTransactions.controller.js";
+import { getAllTransactions, getPendingTransactions, approveTransaction, rejectTransaction, addTransaction, } from "../../controllers/adminController/adminTransactions.controller.js";
 
-import { getAllShares, addShare, updateShare, deleteShare, uploadSharesWithHistory,getSharePriceGraph } from "../../controllers/adminController/adminShares.controller.js";
+import { getAllShares, addShare, updateShare, deleteShare, uploadSharesWithHistory, getSharePriceGraph } from "../../controllers/adminController/adminShares.controller.js";
 
 // User Portfolio
 import { getUserPortfolio } from "../../controllers/adminController/adminUserPortfolio.controller.js";
 
 import { createEnquiry, getAllEnquiries } from '../../controllers/adminController/enquiryController.js';
 
-import {getDematAccount} from "../../controllers/userController/demat.js"
+import { getDematAccount } from "../../controllers/userController/demat.js"
+// PMS Admin
+import { uploadPMSFunds, getAllFunds, deleteFund } from '../../controllers/adminController/products/investments/pms/pmsAdmin.controller.js';
 
 
 const router = express.Router();
@@ -31,7 +33,7 @@ const router = express.Router();
 /* ===========================
    DASHBOARD
 =========================== */
-router.get( "/dashboard",authenticateToken,requireUnlistedAdmin,adminDashboard);
+router.get("/dashboard", authenticateToken, requireUnlistedAdmin, adminDashboard);
 
 /* ===========================
    COMPANIES
@@ -74,31 +76,28 @@ router.post("/shares/uploadSharesWithHistory", authenticateToken, requireUnliste
 
 router.get("/shares/:share_id/graph", getSharePriceGraph);
 
-/* ===========================
-   USER PORTFOLIO
-=========================== */
+
+// =========================== USER PORTFOLIO ===========================
 router.get("/user/portfolio", authenticateToken, requireUnlistedAdmin, getUserPortfolio);
 
-router.get(
-  "/user/demat/:userId",
-  authenticateToken,
-  requireUnlistedAdmin,
-  getDematAccount
-);
+//   =========================== PMS FUNDS (Admin) ===========================
+router.get("/pms/funds", authenticateToken, requireUnlistedAdmin, getAllFunds);
+router.post("/pms/upload", authenticateToken, requireUnlistedAdmin, uploadPMSFunds);
+router.delete("/pms/:id", authenticateToken, requireUnlistedAdmin, deleteFund);
+
+router.get("/user/demat/:userId", authenticateToken, requireUnlistedAdmin, getDematAccount);
 
 router.post('/enquiries', createEnquiry);
 
 router.get("/enquiries", requireUnlistedAdmin, getAllEnquiries);
 
-/* ===========================
-   LOGOUT
-=========================== */
+
+// ===========================LOGOUT ===========================
 router.post("/logout", authenticateToken, requireUnlistedAdmin, (req, res) => {
-  res.json({
-    success: true,
-    message: "Logout successful. Please delete the token on client side.",
-  });
+   res.json({
+      success: true,
+      message: "Logout successful. Please delete the token on client side.",
+   });
 });
 
 export default router;
- 
