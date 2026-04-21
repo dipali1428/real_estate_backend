@@ -60,11 +60,6 @@ export const uploadPMSFunds = async (req, res) => {
 
             if (!rows.length) throw new Error("Excel file is empty");
 
-            console.log(
-                "📊 PMS Admin Upload — Detected Excel Headers:",
-                Object.keys(rows[0]),
-            );
-
             let processed = 0;
             let skipped = 0;
 
