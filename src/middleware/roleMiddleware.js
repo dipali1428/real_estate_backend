@@ -89,3 +89,12 @@ export const requiredAccounts = (req, res, next) => {
   }
   next();
 };
+
+export const requiredAdminAccounts = (req, res, next) => {
+  if (req.user.role !== "ADMIN" && req.user.role !== "ACCOUNTS") {
+    return res
+      .status(403)
+      .json({ message: "Access denied. Admin or Accounts only." });
+  }
+  next();
+};

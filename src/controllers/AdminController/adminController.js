@@ -3,6 +3,8 @@ import bcrypt from "bcrypt";
 import { Parser } from "json2csv";
 import XLSX from "xlsx";
 import { s3 } from "../../config/s3.js";
+import axios from "axios";
+import { generateCouponCode } from "../../utils/generateCouponCode.js";
 
 // 🔹 GET DSA LIST
 export const getDSAList = async (req, res) => {
@@ -1873,5 +1875,265 @@ export const deleteCampaign = async (req, res) => {
 
   } catch (err) {
     res.status(500).json({ message: err.message });
+  }
+};
+
+// Get Playbook Requests (name, status, email, phone)
+export const getPlaybookRequests = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(400).json({ message: "User ID missing in token." });
+    }
+
+    const limit = Math.min(parseInt(req.query.limit) || 10, 50);
+    const offset = parseInt(req.query.offset) || 0;
+    const search = req.query.search?.toLowerCase();
+
+    // 🔹 Call External API
+    const response = await axios.get(
+      `${process.env.CASE_DOCKER_URL}/external/playbook/requests/`,
+      {
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${process.env.CASE_DOCKER_API_KEY}`,
+        },
+      }
+    );
+
+    const allData = response.data?.results || [];
+
+    // 🔹 Extract required fields FIRST (full dataset)
+    const formattedData = allData.map((item) => {
+      const partyData = item.data?.find(d => d.name === "party_data");
+
+      return {
+        name: item.name,
+        status: item.status,
+        email: partyData?.value?.email || null,
+        phone_number: partyData?.value?.phone_number || null,
+      };
+    });
+
+    // 🔹 Apply search on full dataset
+    let filteredData = formattedData;
+
+    if (search) {
+      filteredData = formattedData.filter(item =>
+        item.name?.toLowerCase().includes(search) ||
+        item.email?.toLowerCase().includes(search) ||
+        item.phone_number?.includes(search)
+      );
+    }
+
+    // 🔹 Pagination AFTER search
+    const paginatedData = filteredData.slice(offset, offset + limit);
+
+    // 🔹 Separate status from filtered + paginated data
+    const completed = paginatedData.filter(
+      (item) => item.status === "Completed"
+    );
+
+    const inProgress = paginatedData.filter(
+      (item) => item.status === "In-progress"
+    );
+
+    return res.status(200).json({
+      message: "Playbook requests fetched successfully",
+      total_requests: filteredData.length,
+      limit,
+      offset,
+      completed,
+      in_progress: inProgress,
+    });
+
+  } catch (err) {
+    console.error("Get Playbook Requests Error:", err.message);
+
+    return res.status(500).json({
+      message: "Internal server error.",
+    });
+  }
+};
+
+export const generateCoupons = async (req, res) => {
+  try {
+    const { prefix, count, batch_label } = req.body;
+    const createdBy = req.user.id;
+
+    // 1. Create Batch
+    const batchResult = await pool.query(
+      `INSERT INTO tbl_coupon_batches 
+       (batch_label, prefix, total_count, created_by)
+       VALUES ($1, $2, $3, $4)
+       RETURNING *`,
+      [batch_label, prefix, count, createdBy]
+    );
+
+    const batchId = batchResult.rows[0].id;
+
+    // 2. Generate Coupons
+    for (let i = 0; i < count; i++) {
+      const code = generateCouponCode(prefix);
+
+      const couponRes = await pool.query(
+        `INSERT INTO tbl_coupons (batch_id, coupon_code)
+         VALUES ($1, $2)
+         RETURNING id`,
+        [batchId, code]
+      );
+
+      // 3. Insert History
+      await pool.query(
+        `INSERT INTO tbl_coupon_history (coupon_id, action, performed_by)
+         VALUES ($1, 'CREATED', $2)`,
+        [couponRes.rows[0].id, createdBy]
+      );
+    }
+
+    return res.json({ message: "Coupons generated successfully" });
+
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Error generating coupons" });
+  }
+};
+
+export const getCouponsDetails = async (req, res) => {
+  try {
+    const {
+      status,
+      batch_id,
+      coupon_code,
+      from_date,
+      to_date,
+      page = 1,
+      limit = 20
+    } = req.query;
+
+    const parsedPage = parseInt(page);
+    const parsedLimit = parseInt(limit);
+    const offset = (parsedPage - 1) * parsedLimit;
+
+    let conditions = [];
+    let values = [];
+    let idx = 1;
+
+    // 🔹 Filters
+
+    if (status) {
+      conditions.push(`c.status = $${idx++}`);
+      values.push(status);
+    }
+
+    if (batch_id) {
+      conditions.push(`c.batch_id = $${idx++}`);
+      values.push(batch_id);
+    }
+
+    if (coupon_code) {
+      conditions.push(`c.coupon_code ILIKE $${idx++}`);
+      values.push(`%${coupon_code}%`);
+    }
+
+    if (from_date) {
+      conditions.push(`c.created_at >= $${idx++}`);
+      values.push(from_date);
+    }
+
+    if (to_date) {
+      conditions.push(`c.created_at <= $${idx++}`);
+      values.push(to_date);
+    }
+
+    const whereClause = conditions.length
+      ? `WHERE ${conditions.join(" AND ")}`
+      : "";
+
+    // 🔹 Main Query
+    const query = `
+      SELECT 
+        c.id,
+        c.coupon_code,
+        c.status,
+        c.created_at,
+        c.used_at,
+
+        -- Batch Info
+        b.id AS batch_id,
+        b.batch_label,
+        b.prefix,
+        b.created_at AS batch_created_at,
+
+        -- Admin (Batch Creator)
+        cb.name AS batch_created_by_name,
+
+        -- Usage Info
+        u.name AS used_by_name,
+        c.dsa_name_snapshot,
+
+        -- Agreement Info
+        a.id AS agreement_id,
+        a.external_uuid,
+        a.status AS agreement_status,
+        a.payment_method
+
+      FROM tbl_coupons c
+      LEFT JOIN tbl_coupon_batches b ON c.batch_id = b.id
+      LEFT JOIN tbl_registeredusers cb ON b.created_by = cb.id
+      LEFT JOIN tbl_registeredusers u ON c.used_by = u.id
+      LEFT JOIN tbl_dsa_agreements a ON c.agreement_id = a.id
+
+      ${whereClause}
+
+      ORDER BY c.created_at DESC
+      LIMIT $${idx++} OFFSET $${idx++}
+    `;
+
+    // Separate values for main query
+    const dataValues = [...values];
+    dataValues.push(parsedLimit, offset);
+
+    // 🔹 Execute Main Query
+    const { rows } = await pool.query(query, dataValues);
+
+    // 🔹 Count Query
+    const countQuery = `
+      SELECT COUNT(*) 
+      FROM tbl_coupons c
+      ${whereClause}
+    `;
+
+    let countResult;
+
+    if (values.length > 0) {
+      countResult = await pool.query(countQuery, values);
+    } else {
+      countResult = await pool.query(countQuery);
+    }
+
+    const total = parseInt(countResult.rows[0].count);
+
+    // 🔹 Final Response
+    return res.status(200).json({
+      message: "Coupons fetched successfully",
+      data: rows,
+      pagination: {
+        total,
+        page: parsedPage,
+        limit: parsedLimit,
+        total_pages: Math.ceil(total / parsedLimit)
+      }
+    });
+
+  } catch (error) {
+    console.error("Get Coupons Error:", error.message);
+    console.error("Stack:", error.stack);
+
+    return res.status(500).json({
+      message: "Failed to fetch coupons",
+      error: error.message
+    });
   }
 };

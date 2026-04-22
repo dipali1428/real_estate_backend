@@ -2059,10 +2059,14 @@ export const getReferralCode = async (req, res) => {
 export const createAgreement = async (req, res) => {
   try {
     const userId = req.user?.id;
-    const { payment_method } = req.body;
+    const { payment_method, coupon_code } = req.body;
 
     if (!userId) {
       return res.status(400).json({ message: "User ID missing in token." });
+    }
+
+    if (payment_method === "USE_COUPON" && !coupon_code) {
+      return res.status(400).json({ message: "Coupon required" });
     }
 
     // 🔹 1. Fetch user
@@ -2208,23 +2212,6 @@ export const createAgreement = async (req, res) => {
         party_age: age ? String(age) : "",
         party_careoff: party_careoff,
       },
-
-      send_for_external_filling: true,
-
-      //  Paramter need to be added when razorpay is bypassed otherwise remove the razorpay parameter
-      // razorpay: {
-      //   is_paid: true,
-      //   status: "verified",
-      // },
-
-      external_filling: {
-        stage: 1,
-        name: user.name,
-        email: user.email,
-        phone: user.mobile,
-      },
-
-      // auto_submit: true,
     };
 
     // 🔹 8. Call External API
@@ -2239,12 +2226,63 @@ export const createAgreement = async (req, res) => {
       }
     );
 
+    // ✅ START TRANSACTION
+    await pool.query("BEGIN");
+
     // 🔹 9. Save Agreement Record
-    await pool.query(
+    const agreementResult = await pool.query(
       `INSERT INTO tbl_dsa_agreements (user_id, external_uuid, status, payment_method)
         VALUES ($1, $2, $3, $4) RETURNING *`,
       [userId, response.data?.uuid || null, "created", payment_method]
     );
+
+    const agreementId = agreementResult.rows[0].id;
+
+    // ✅ Coupon Update AFTER agreement
+    if (payment_method === "USE_COUPON") {
+      const dsaName = user.name || "NA";
+
+      const updateCoupon = await pool.query(
+        `UPDATE tbl_coupons
+     SET status = 'USED',
+         used_by = $1,
+         used_at = CURRENT_TIMESTAMP,
+         agreement_id = $2,
+         dsa_user_id = $1,
+         dsa_name_snapshot = $3
+     WHERE coupon_code = $4
+     AND status = 'UNUSED'
+     RETURNING *`,
+        [userId, agreementId, dsaName, coupon_code]
+      );
+
+      if (updateCoupon.rows.length === 0) {
+        await pool.query("ROLLBACK");
+
+        return res.status(409).json({
+          message: "Coupon already used or invalid"
+        });
+      }
+
+      const couponId = updateCoupon.rows[0].id;
+
+      await pool.query(
+        `INSERT INTO tbl_coupon_history 
+     (coupon_id, action, performed_by, meta)
+     VALUES ($1, 'USED', $2, $3)`,
+        [
+          couponId,
+          userId,
+          JSON.stringify({
+            agreement_id: agreementId,
+            coupon_code
+          })
+        ]
+      );
+    }
+
+    // ✅ COMMIT
+    await pool.query("COMMIT");
 
     // 🔹 10. Success Response
     return res.status(200).json({
@@ -2253,6 +2291,8 @@ export const createAgreement = async (req, res) => {
     });
 
   } catch (error) {
+    await pool.query("ROLLBACK");
+
     console.error("Agreement Error:", error?.response?.data || error.message);
 
     return res.status(500).json({
@@ -2382,5 +2422,76 @@ export const getDownloadUrl = async (req, res) => {
 
   } catch (err) {
     res.status(500).json({ message: err.message });
+  }
+};
+
+export const validateCoupon = async (req, res) => {
+  try {
+    const { coupon_code } = req.body;
+
+    if (!coupon_code) {
+      return res.status(400).json({
+        message: "Coupon code is required"
+      });
+    }
+
+    const query = `
+      SELECT 
+        c.id,
+        c.coupon_code,
+        c.status,
+        c.created_at,
+
+        b.id AS batch_id,
+        b.batch_label,
+        b.prefix
+
+      FROM tbl_coupons c
+      LEFT JOIN tbl_coupon_batches b ON c.batch_id = b.id
+      WHERE c.coupon_code = $1
+      LIMIT 1
+    `;
+
+    const { rows } = await pool.query(query, [coupon_code]);
+
+    // ❌ Coupon not found
+    if (rows.length === 0) {
+      return res.status(404).json({
+        valid: false,
+        message: "Invalid coupon code"
+      });
+    }
+
+    const coupon = rows[0];
+
+    // ❌ Already used
+    if (coupon.status === "USED") {
+      return res.status(400).json({
+        valid: false,
+        message: "Coupon already used"
+      });
+    }
+
+    // ❌ Expired (future ready)
+    if (coupon.status === "EXPIRED") {
+      return res.status(400).json({
+        valid: false,
+        message: "Coupon expired"
+      });
+    }
+
+    // ✅ Valid coupon
+    return res.status(200).json({
+      valid: true,
+    });
+
+  } catch (error) {
+    console.error("Validate Coupon Error:", error.message);
+
+    return res.status(500).json({
+      valid: false,
+      message: "Failed to validate coupon",
+      error: error.message
+    });
   }
 };

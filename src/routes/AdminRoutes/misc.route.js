@@ -1,8 +1,8 @@
 import express from "express";
 
 import { authenticateToken } from "../../middleware/authMiddleware.js";
-import { requireAdmin, requireAdminAndDirector, requireAdminAndHR } from "../../middleware/roleMiddleware.js";
-import { getCibilRequests, getCibilPrefillLogs, getAllCarrerApplication, getRMList } from "../../controllers/AdminController/adminController.js";
+import { requireAdmin, requireAdminAndDirector, requireAdminAndHR, requiredAdminAccounts } from "../../middleware/roleMiddleware.js";
+import { getCibilRequests, getCibilPrefillLogs, getAllCarrerApplication, getRMList, getPlaybookRequests } from "../../controllers/AdminController/adminController.js";
 
 const router = express.Router();
 
@@ -15,5 +15,7 @@ router.get("/career-applications", authenticateToken, requireAdminAndHR, getAllC
 
 // Get RM List
 router.get("/rmlist", authenticateToken, requireAdmin, getRMList);
+
+router.get("/get-agreement-requests", authenticateToken, requiredAdminAccounts, getPlaybookRequests);
 
 export default router;

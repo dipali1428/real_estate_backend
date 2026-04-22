@@ -10,6 +10,7 @@ import contactRoutes from "./contactus.route.js";
 import ticketRoutes from "./ticket.route.js";
 import miscRoutes from "./misc.route.js";
 import templateRoutes from "./template.routes.js";
+import couponRoutes from "./coupon.routes.js"
 
 const router = express.Router();
 
@@ -42,5 +43,8 @@ router.use("/", miscRoutes);
 
 // Template Routes
 router.use("/", templateRoutes);
+
+// Coupon Routes
+router.use("/", couponRoutes);
 
 export default router;
