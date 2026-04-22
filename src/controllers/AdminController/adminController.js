@@ -1913,6 +1913,7 @@ export const getPlaybookRequests = async (req, res) => {
         status: item.status,
         email: partyData?.value?.email || null,
         phone_number: partyData?.value?.phone_number || null,
+        request_uuid: item.uuid,
       };
     });
 
@@ -1953,6 +1954,60 @@ export const getPlaybookRequests = async (req, res) => {
 
     return res.status(500).json({
       message: "Internal server error.",
+    });
+  }
+};
+
+export const downloadDsaAgreement = async (req, res) => {
+  try {
+    const { request_uuid } = req.params;
+    
+    // 1️⃣ Get request details
+    const detailsRes = await axios.get(
+      `${process.env.CASE_DOCKER_URL}/external/playbook/requests/${request_uuid}/`,
+      {
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${process.env.CASE_DOCKER_API_KEY}`,
+        },
+      }
+    );
+
+    const relatedObjects = detailsRes.data?.related_objects || [];
+
+    const contract = relatedObjects.find(
+      (obj) => obj.type === "contract"
+    );
+
+    if (!contract) {
+      return res.status(404).json({ message: "Contract not found" });
+    }
+
+    // 2️⃣ Download PDF
+    const pdfRes = await axios.get(
+      `${process.env.CASE_DOCKER_URL}/external/contractmanagement/contract-details/${contract.uuid}/download-signed-pdf/`,
+      {
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${process.env.CASE_DOCKER_API_KEY}`,
+        },
+        responseType: "stream",
+      }
+    );
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename=agreement-${contract.uuid}.pdf`
+    );
+
+    pdfRes.data.pipe(res);
+
+  } catch (err) {
+    console.error("Download by Request Error:", err.message);
+
+    return res.status(500).json({
+      message: "Failed to download agreement",
     });
   }
 };
