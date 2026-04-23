@@ -6,6 +6,7 @@ import verificationRoutes from "./verification.routes.js";
 import detailLeadRoutes from "./detailLead.routes.js";
 import supportRoutes from "./support.routes.js";
 import miscRoutes from "./misc.routes.js";
+import templateRoutes from "./template.routes.js";
 
 const router = express.Router();
 
@@ -26,5 +27,8 @@ router.use("/", supportRoutes);
 
 // Misc Route
 router.use("/", miscRoutes);
+
+// Template Route
+router.use("/", templateRoutes);
 
 export default router;

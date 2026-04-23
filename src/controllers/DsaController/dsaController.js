@@ -2495,3 +2495,60 @@ export const validateCoupon = async (req, res) => {
     });
   }
 };
+
+export const getPayoutGrids = async (req, res) => {
+  try {
+    const { mainCategory, subCategory } = req.query;
+
+    let query = `SELECT * FROM tbl_payout_grid_structures WHERE 1=1`;
+    const values = [];
+
+    if (mainCategory) {
+      values.push(mainCategory);
+      query += ` AND main_category = $${values.length}`;
+    }
+
+    if (subCategory) {
+      values.push(subCategory);
+      query += ` AND sub_category = $${values.length}`;
+    }
+
+    query += ` ORDER BY created_at DESC`;
+
+    const result = await pool.query(query, values);
+
+    res.json(result.rows);
+
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+export const downloadPayoutGrid = async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+
+    const result = await pool.query(
+      `SELECT file_key FROM tbl_payout_grid_structures WHERE id = $1`,
+      [id]
+    );
+
+    if (!result.rows.length) {
+      return res.status(404).json({ message: "Not found" });
+    }
+
+    const key = result.rows[0].file_key;
+
+    const url = s3.getSignedUrl("getObject", {
+      Bucket: process.env.S3_BUCKET_NAME,
+      Key: key,
+      Expires: 300,
+      ResponseContentDisposition: "attachment",
+    });
+
+    res.json({ url });
+
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};

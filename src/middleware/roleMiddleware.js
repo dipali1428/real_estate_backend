@@ -98,3 +98,12 @@ export const requiredAdminAccounts = (req, res, next) => {
   }
   next();
 };
+
+export const requiredAdminAndRM = (req, res, next) => {
+  if (req.user.role !== "ADMIN" && req.user.role !== "RM") {
+    return res
+      .status(403)
+      .json({ message: "Access denied. Admin or RM only." });
+  }
+  next();
+};

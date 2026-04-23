@@ -1961,7 +1961,7 @@ export const getPlaybookRequests = async (req, res) => {
 export const downloadDsaAgreement = async (req, res) => {
   try {
     const { request_uuid } = req.params;
-    
+
     // 1️⃣ Get request details
     const detailsRes = await axios.get(
       `${process.env.CASE_DOCKER_URL}/external/playbook/requests/${request_uuid}/`,
@@ -2190,5 +2190,69 @@ export const getCouponsDetails = async (req, res) => {
       message: "Failed to fetch coupons",
       error: error.message
     });
+  }
+};
+
+export const getPayoutGrids = async (req, res) => {
+  try {
+    const { mainCategory, subCategory } = req.query;
+
+    let query = `SELECT * FROM tbl_payout_grid_structures WHERE 1=1`;
+    const values = [];
+
+    if (mainCategory) {
+      values.push(mainCategory);
+      query += ` AND main_category = $${values.length}`;
+    }
+
+    if (subCategory) {
+      values.push(subCategory);
+      query += ` AND sub_category = $${values.length}`;
+    }
+
+    query += ` ORDER BY created_at DESC`;
+
+    const result = await pool.query(query, values);
+
+    res.json(result.rows);
+
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+export const deletePayoutGrid = async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+
+    if (!id) {
+      return res.status(400).json({ message: "Invalid ID" });
+    }
+
+    const result = await pool.query(
+      `SELECT file_key FROM tbl_payout_grid_structures WHERE id = $1`,
+      [id]
+    );
+
+    if (!result.rows.length) {
+      return res.status(404).json({ message: "Payout grid not found" });
+    }
+
+    const key = result.rows[0].file_key;
+
+    await s3.deleteObject({
+      Bucket: process.env.S3_BUCKET_NAME,
+      Key: key,
+    }).promise();
+
+    await pool.query(
+      `DELETE FROM tbl_payout_grid_structures WHERE id = $1`,
+      [id]
+    );
+
+    res.json({ message: "Payout grid deleted successfully" });
+
+  } catch (err) {
+    res.status(500).json({ message: err.message });
   }
 };

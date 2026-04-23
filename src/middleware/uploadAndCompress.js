@@ -145,3 +145,49 @@ export const createCampaign = async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 };
+
+// ----------------------------- For Playbook Agreement Uploads ----------------------------
+export const uploadPayoutGridFile = upload.single("file");
+
+export const uploadPayoutGrid = async (req, res) => {
+  try {
+    const { payoutGridName, mainCategory, subCategory } = req.body;
+    const file = req.file;
+
+    if (!file) {
+      return res.status(400).json({ message: "File is required" });
+    }
+
+    const ext = path.extname(file.originalname);
+    const uuid = crypto.randomUUID();
+
+    const key = `payout-grid/${sanitize(mainCategory)}/${sanitize(subCategory)}/${sanitize(payoutGridName)}_${uuid}${ext}`;
+
+    const uploadRes = await s3.upload({
+      Bucket: process.env.S3_BUCKET_NAME,
+      Key: key,
+      Body: file.buffer,
+      ContentType: file.mimetype,
+    }).promise();
+
+    const result = await pool.query(
+      `INSERT INTO tbl_payout_grid_structures
+      (payout_grid_name, main_category, sub_category, file_url, file_key, uploaded_by)
+      VALUES ($1,$2,$3,$4,$5,$6)
+      RETURNING *`,
+      [
+        payoutGridName,
+        mainCategory,
+        subCategory,
+        uploadRes.Location,
+        uploadRes.Key,
+        req.user.id,
+      ]
+    );
+
+    res.status(201).json(result.rows[0]);
+
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
