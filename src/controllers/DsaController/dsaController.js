@@ -62,10 +62,11 @@ export const getKycStatus = async (req, res) => {
 
     const kycStatus = `SELECT kyc_completed FROM tbl_dsa_kyc WHERE user_id = $1`;
     const userDetail = `SELECT name, email FROM tbl_registeredusers WHERE id = $1`;
+    const agreementDetail = `SELECT status FROM tbl_dsa_agreements WHERE user_id = $1`;
 
     const userDetails = await pool.query(userDetail, [userId]);
-
     const { rows } = await pool.query(kycStatus, [userId]);
+    const agreementStatus = await pool.query(agreementDetail, [userId]);
 
     const { name, email } = userDetails.rows[0];
 
@@ -77,6 +78,7 @@ export const getKycStatus = async (req, res) => {
       kycStatus: rows[0].kyc_completed,
       name: name,
       email: email,
+      agreementStatus: agreementStatus.rows[0]?.status || null,
     });
   } catch (err) {
     console.error("KYC Status Error:", err);
@@ -1170,7 +1172,7 @@ export const refreshToken = async (req, res) => {
     return res.status(200).json({
       message: "Token refreshed successfully.",
       token: newToken,
-      version: '1.0.0',
+      version: '1.0.12',
       android_version: appVersions.rows[0].android_app_version,
       ios_version: appVersions.rows[0].ios_app_version,
     });

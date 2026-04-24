@@ -85,9 +85,24 @@ export const preCheckCibilRequest = async (req, res) => {
       });
     }
 
+    // 🔸 Normalize mobile to last 10 digits
+    const normalizeMobile = (num) => {
+      if (!num) return null;
+
+      // remove non-digits
+      const cleaned = num.toString().replace(/\D/g, "");
+
+      // return last 10 digits (Indian standard)
+      return cleaned.slice(-10);
+    };
+
+    // Normalize input mobile
+    const inputMobile = normalizeMobile(mobile);
+
     // 🔸 Mobile Match Check
-    const matchedMobile =
-      bureauData.phone_numbers?.includes(mobile);
+    const matchedMobile = bureauData.phone_numbers?.some((num) => {
+      return normalizeMobile(num) === inputMobile;
+    });
 
     if (!matchedMobile) {
       await pool.query(
