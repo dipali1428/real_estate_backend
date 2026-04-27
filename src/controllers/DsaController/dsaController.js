@@ -2984,7 +2984,7 @@ export const cashfreeWebhook = async (req, res) => {
 
   try {
     const signature = req.headers["x-webhook-signature"];
-    const rawBody = req.rawBody;
+    const rawBody = req.body;
 
     // 🔐 VERIFY SIGNATURE (as per docs)
     const expected = crypto
@@ -2996,7 +2996,8 @@ export const cashfreeWebhook = async (req, res) => {
       return res.status(400).send("Invalid signature");
     }
 
-    const data = req.body;
+    // const data = req.body;
+    const data = JSON.parse(rawBody.toString());
 
     const orderId = data?.data?.order?.order_id;
     const paymentData = data?.data?.payment;
