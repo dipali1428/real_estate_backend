@@ -2004,7 +2004,7 @@ export const downloadDsaAgreement = async (req, res) => {
     pdfRes.data.pipe(res);
 
   } catch (err) {
-    console.error("Download by Request Error:", err.message);
+    console.error("Failed to download DSA agreement:", err.message);
 
     return res.status(500).json({
       message: "Failed to download agreement",

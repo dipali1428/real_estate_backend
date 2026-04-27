@@ -8,6 +8,7 @@ import { getFinancialYear } from "../../utils/generateFinancialYear.js";
 import { getSubCategoryPrefix } from "../../utils/generateFinancialYear.js";
 // import { sendPushToUser } from "../../services/notificationService.js"
 import { generateReferralCode } from "../../utils/referral.js";
+import crypto from "crypto";
 
 const otpStore = new Map();
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -2067,6 +2068,24 @@ export const createAgreement = async (req, res) => {
       return res.status(400).json({ message: "User ID missing in token." });
     }
 
+    // 🔐 BLOCK if payment not done (for PAY_DIRECTLY)
+    if (payment_method === "PAY_DIRECTLY") {
+      const paymentCheck = await pool.query(
+        `SELECT * FROM tbl_dsa_payments 
+     WHERE user_id = $1 
+     AND status = 'PAID'
+     ORDER BY created_at DESC 
+     LIMIT 1`,
+        [userId]
+      );
+
+      if (!paymentCheck.rows.length) {
+        return res.status(400).json({
+          message: "Payment not completed. Cannot create agreement.",
+        });
+      }
+    }
+
     if (payment_method === "USE_COUPON" && !coupon_code) {
       return res.status(400).json({ message: "Coupon required" });
     }
@@ -2104,6 +2123,12 @@ export const createAgreement = async (req, res) => {
       });
     }
 
+    if (!kyc.aadhaar_verified) {
+      return res.status(400).json({
+        message: "Aadhaar not verified.",
+      });
+    }
+
     // 🔹 Check if agreement already exists
     const existingAgreementQuery = `
       SELECT id 
@@ -2117,12 +2142,6 @@ export const createAgreement = async (req, res) => {
     if (existingAgreements.length > 0) {
       return res.status(400).json({
         message: "Agreement already created for this user.",
-      });
-    }
-
-    if (!kyc.aadhaar_verified) {
-      return res.status(400).json({
-        message: "Aadhaar not verified.",
       });
     }
 
@@ -2240,6 +2259,15 @@ export const createAgreement = async (req, res) => {
 
     const agreementId = agreementResult.rows[0].id;
 
+    const dsa_payment = await pool.query(
+      `UPDATE tbl_dsa_payments 
+   SET agreement_id = $1 
+   WHERE user_id = $2 
+   AND status = 'PAID'
+   AND agreement_id IS NULL`,
+      [agreementId, userId]
+    );
+
     // ✅ Coupon Update AFTER agreement
     if (payment_method === "USE_COUPON") {
       const dsaName = user.name || "NA";
@@ -2294,7 +2322,6 @@ export const createAgreement = async (req, res) => {
 
   } catch (error) {
     await pool.query("ROLLBACK");
-
     console.error("Agreement Error:", error?.response?.data || error.message);
 
     return res.status(500).json({
@@ -2553,4 +2580,532 @@ export const downloadPayoutGrid = async (req, res) => {
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
+};
+
+// Razor Pay Payment Integration
+// export const createPaymentOrder = async (req, res) => {
+//   try {
+//     const userId = req.user.id;
+
+//     const amount = 590;
+
+//     // prevent duplicate unpaid orders
+//     const existing = await pool.query(
+//       `SELECT * FROM tbl_dsa_payments 
+//        WHERE user_id = $1 AND status = 'CREATED'`,
+//       [userId]
+//     );
+
+//     if (existing.rows.length) {
+//       return res.json({
+//         orderId: existing.rows[0].razorpay_order_id,
+//         amount,
+//         key: process.env.RAZORPAY_KEY_ID,
+//       });
+//     }
+
+//     const order = await razorpay.orders.create({
+//       amount: amount * 100,
+//       currency: "INR",
+//       receipt: `user_${userId}_${Date.now()}`,
+//     });
+
+//     await pool.query(
+//       `INSERT INTO tbl_dsa_payments 
+//        (user_id, razorpay_order_id, amount, status)
+//        VALUES ($1, $2, $3, 'CREATED')`,
+//       [userId, order.id, amount]
+//     );
+
+//     res.json({
+//       orderId: order.id,
+//       key: process.env.RAZORPAY_KEY_ID,
+//       amount,
+//     });
+//   } catch (err) {
+//     res.status(500).json({ error: err.message });
+//   }
+// };
+
+export const createPaymentOrder = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const amount = 590;
+
+    const userData = `select mobile from tbl_registeredusers where id = $1`;
+    const { rows } = await pool.query(userData, [userId]);
+    const userPhone = rows[0]?.mobile;
+
+    // 🔹 CHECK EXISTING PAYMENT
+    const existingPayment = await pool.query(
+      `SELECT * FROM tbl_dsa_payments 
+       WHERE user_id = $1 
+       ORDER BY created_at DESC 
+       LIMIT 1`,
+      [userId]
+    );
+
+    if (existingPayment.rows.length) {
+      const payment = existingPayment.rows[0];
+
+      // ✅ CASE 1: ALREADY PAID
+      if (payment.status === "PAID") {
+        return res.status(400).json({
+          message: "Payment already completed"
+        });
+      }
+
+      // ✅ CASE 2: CREATED → REUSE
+      if (payment.status === "CREATED") {
+        await pool.query(
+          `UPDATE tbl_dsa_payments
+           SET attempts = attempts + 1
+           WHERE id = $1`,
+          [payment.id]
+        );
+
+        return res.json({
+          order_id: payment.cf_order_id,
+          orderToken: payment.cf_order_token,
+        });
+      }
+      // ✅ CASE 3: FAILED → CREATE NEW ORDER
+    }
+
+    const order_id = `order_${userId}_${Date.now()}`;
+
+    const response = await axios.post(
+      `${process.env.CASHFREE_BASE_URL}/orders`,
+      {
+        order_id: order_id,
+        order_amount: amount,
+        order_currency: "INR",
+        customer_details: {
+          customer_id: String(userId),
+          customer_email: req.user.email,
+          customer_phone: userPhone,
+        },
+      },
+      {
+        headers: {
+          "x-client-id": process.env.CASHFREE_APP_ID,
+          "x-client-secret": process.env.CASHFREE_SECRET_KEY,
+          "x-api-version": "2025-01-01",
+        },
+      }
+    );
+
+    // 3. Save to Database
+    await pool.query(
+      `INSERT INTO tbl_dsa_payments
+       (user_id, cf_order_id, cf_order_token, amount, status, attempts)
+       VALUES ($1,$2,$3,$4,'CREATED', 1)`,
+      [userId, order_id, response.data.payment_session_id, amount]
+    );
+
+    return res.json({
+      order_id: order_id,
+      orderToken: response.data.payment_session_id,
+    });
+
+  } catch (err) {
+    if (err.response) {
+      console.error("CASHFREE API ERROR:", err.response.data);
+      return res.status(err.response.status).json({
+        error: err.response.data.message || "Cashfree API Error"
+      });
+    }
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+// Razorpay Payment Verification
+// export const verifyPayment = async (req, res) => {
+//   // const client = await pool.connect();
+
+//   try {
+//     const {
+//       razorpay_order_id,
+//       razorpay_payment_id,
+//       razorpay_signature,
+//     } = req.body;
+
+//     // 🔐 signature verification
+//     const expected = crypto
+//       .createHmac("sha256", process.env.RAZORPAY_SECRET)
+//       .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+//       .digest("hex");
+
+//     if (expected !== razorpay_signature) {
+//       return res.status(400).json({ error: "Invalid signature" });
+//     }
+//     // await client.query("BEGIN");
+
+//     // 🔹 get payment
+//     const paymentRes = await pool.query(
+//       `SELECT * FROM tbl_dsa_payments WHERE razorpay_order_id=$1 FOR UPDATE`,
+//       [razorpay_order_id]
+//     );
+
+//     if (!paymentRes.rows.length) {
+//       throw new Error("Payment not found");
+//     }
+
+//     const payment = paymentRes.rows[0];
+
+//     if (payment.status === "PAID") {
+//       // await client.query("COMMIT");
+//       return res.json({ message: "Already processed" });
+//     }
+
+//     // 🔹 mark payment paid
+//     await pool.query(
+//       `UPDATE tbl_dsa_payments
+//        SET razorpay_payment_id=$1,
+//            razorpay_signature=$2,
+//            status='PAID',
+//            paid_at=NOW()
+//        WHERE razorpay_order_id=$3`,
+//       [razorpay_payment_id, razorpay_signature, razorpay_order_id]
+//     );
+
+//     // 🔥 CREATE AGREEMENT
+//     const agreement = await createAgreementInternal(payment.user_id,);
+
+//     // 🔗 link payment → agreement
+//     await pool.query(
+//       `UPDATE tbl_dsa_payments SET agreement_id=$1 WHERE razorpay_order_id=$2`,
+//       [agreement.id, razorpay_order_id]
+//     );
+
+//     // await client.query("COMMIT");
+
+//     return res.json({
+//       success: true,
+//       agreementId: agreement.id,
+//       signUrl: agreement.signUrl,
+//     });
+//   } catch (err) {
+//     // await client.query("ROLLBACK");
+//     return res.status(500).json({ error: err.message });
+//   }
+// };
+
+// CashFree Payment Verification
+export const verifyPayment = async (req, res) => {
+  const client = await pool.connect();
+
+  try {
+    const { order_id } = req.params;
+
+    // 🔐 VERIFY FROM CASHFREE API
+    const response = await axios.get(
+      `${process.env.CASHFREE_BASE_URL}/orders/${order_id}/payments`,
+      {
+        headers: {
+          "x-api-version": "2025-01-01",
+          "x-client-id": process.env.CASHFREE_APP_ID,
+          "x-client-secret": process.env.CASHFREE_SECRET_KEY,
+        },
+      }
+    );
+
+    const payments = response.data;
+    // console.log("CashFree Payment Verification Response:", payments);
+
+    // const successfulPayment = payments.find(
+    //   (p) => p.payment_status === "SUCCESS"
+    // );
+    const successfulPayment = payments
+      .filter(p => p.payment_status === "SUCCESS")
+      .sort((a, b) => new Date(b.payment_time) - new Date(a.payment_time))[0];
+
+    if (!successfulPayment) {
+      return res.status(400).json({ error: "Payment not successful" });
+    }
+
+    await client.query("BEGIN");
+
+    const paymentRes = await client.query(
+      `SELECT * FROM tbl_dsa_payments 
+       WHERE cf_order_id=$1 FOR UPDATE`,
+      [order_id]
+    );
+
+    if (!paymentRes.rows.length) {
+      throw new Error("Payment not found");
+    }
+
+    const payment = paymentRes.rows[0];
+
+    if (payment.status === "PAID") {
+      await client.query("COMMIT");
+      return res.json({ message: "Already processed" });
+    }
+
+    // ✅ mark paid
+    // await client.query(
+    //   `UPDATE tbl_dsa_payments
+    //    SET cf_payment_id = $1,
+    //        status = 'PAID',
+    //        paid_at = NOW()
+    //    WHERE cf_order_id=$2`,
+    //   [successfulPayment.cf_payment_id, order_id]
+    // );
+    await client.query(
+      `UPDATE tbl_dsa_payments
+      SET cf_payment_id = $1,
+       status = 'PAID',
+       paid_at = $2,
+       metadata = $3
+      WHERE cf_order_id = $4`,
+      [
+        successfulPayment.cf_payment_id,
+        successfulPayment.payment_completion_time,
+        JSON.stringify({
+          payment_group: successfulPayment.payment_group,
+          payment_method: successfulPayment.payment_method,
+          payment_message: successfulPayment.payment_message,
+          bank_reference: successfulPayment.bank_reference,
+          error_details: successfulPayment.error_details,
+          gateway: successfulPayment.payment_gateway_details
+        }),
+        order_id
+      ]
+    );
+    await client.query("COMMIT");
+
+    return res.json({
+      success: true,
+      message: "Payment verified successfully"
+    });
+
+  } catch (err) {
+    await client.query("ROLLBACK");
+
+    return res.status(500).json({
+      success: false,
+      error: err.message
+    });
+  } finally {
+    client.release();
+  }
+};
+
+// Razorpay Webhook Handler
+// export const razorpayWebhook = async (req, res) => {
+//   const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
+
+//   const signature = req.headers["x-razorpay-signature"];
+
+//   const expected = crypto
+//     .createHmac("sha256", secret)
+//     .update(JSON.stringify(req.body))
+//     .digest("hex");
+
+//   if (expected !== signature) {
+//     return res.status(400).send("Invalid signature");
+//   }
+
+//   const event = req.body;
+
+//   if (event.event === "payment.captured") {
+//     const payment = event.payload.payment.entity;
+
+//     await pool.query(
+//       `UPDATE tbl_dsa_payments
+//        SET status='PAID', paid_at=NOW()
+//        WHERE razorpay_order_id=$1`,
+//       [payment.order_id]
+//     );
+//   }
+
+//   res.json({ status: "ok" });
+// };
+
+// CashFree Webhook Handler
+// export const cashfreeWebhook = async (req, res) => {
+//   try {
+//     const signature = req.headers["x-webhook-signature"];
+
+//     // 🔐 verify webhook signature
+//     const expected = crypto
+//       .createHmac("sha256", process.env.CASHFREE_WEBHOOK_SECRET)
+//       .update(JSON.stringify(req.body))
+//       .digest("base64");
+
+//     if (signature !== expected) {
+//       return res.status(400).send("Invalid signature");
+//     }
+
+//     const data = req.body;
+
+//     if (data.type === "PAYMENT_SUCCESS_WEBHOOK") {
+//       const orderId = data.data.order.order_id;
+
+//       const result = await pool.query(
+//         `SELECT * FROM tbl_dsa_payments WHERE cf_order_id=$1`,
+//         [orderId]
+//       );
+
+//       if (result.rows.length) {
+//         const payment = result.rows[0];
+
+//         await pool.query(
+//           `UPDATE tbl_dsa_payments 
+//            SET status='PAID', paid_at=NOW()
+//            WHERE cf_order_id=$1`,
+//           [orderId]
+//         );
+
+//         // 🔥 BACKUP AGREEMENT CREATION
+//         if (!payment.agreement_id) {
+//           const agreement = await createAgreement(payment.user_id, "PAY_DIRECTLY");
+
+//           await pool.query(
+//             `UPDATE tbl_dsa_payments 
+//              SET agreement_id=$1 
+//              WHERE cf_order_id=$2`,
+//             [agreement.id, orderId]
+//           );
+//         }
+//       }
+//     }
+
+//     res.json({ status: "ok" });
+
+//   } catch (err) {
+//     res.status(500).send("Webhook error");
+//   }
+// };
+
+export const cashfreeWebhook = async (req, res) => {
+  const client = await pool.connect();
+
+  try {
+    const signature = req.headers["x-webhook-signature"];
+    const rawBody = req.rawBody;
+
+    // 🔐 VERIFY SIGNATURE (as per docs)
+    const expected = crypto
+      .createHmac("sha256", process.env.CASHFREE_WEBHOOK_SECRET)
+      .update(rawBody)
+      .digest("base64");
+
+    if (signature !== expected) {
+      return res.status(400).send("Invalid signature");
+    }
+
+    const data = req.body;
+
+    const orderId = data?.data?.order?.order_id;
+    const paymentData = data?.data?.payment;
+
+    if (!orderId || !paymentData) {
+      return res.json({ status: "invalid_payload" });
+    }
+
+    await client.query("BEGIN");
+
+    const result = await client.query(
+      `SELECT * FROM tbl_dsa_payments 
+       WHERE cf_order_id=$1 
+       FOR UPDATE`,
+      [orderId]
+    );
+
+    if (!result.rows.length) {
+      await client.query("COMMIT");
+      return res.json({ status: "not_found" });
+    }
+
+    const payment = result.rows[0];
+
+    // ✅ IDEMPOTENCY
+    if (payment.status === "PAID" && data.type === "PAYMENT_SUCCESS_WEBHOOK") {
+      await client.query("COMMIT");
+      return res.json({ status: "already_processed" });
+    }
+
+    // 🔥 HANDLE EVENTS
+    if (data.type === "PAYMENT_SUCCESS_WEBHOOK") {
+      await client.query(
+        `UPDATE tbl_dsa_payments 
+         SET status='PAID',
+             cf_payment_id=$1,
+             paid_at=$2,
+             metadata=$3
+         WHERE cf_order_id=$4`,
+        [
+          paymentData.cf_payment_id,
+          paymentData.payment_time,
+          JSON.stringify({
+            payment_group: paymentData.payment_group,
+            payment_method: paymentData.payment_method,
+            bank_reference: paymentData.bank_reference,
+            message: paymentData.payment_message,
+          }),
+          orderId
+        ]
+      );
+    }
+
+    if (data.type === "PAYMENT_FAILED_WEBHOOK") {
+      await client.query(
+        `UPDATE tbl_dsa_payments 
+         SET status='FAILED',
+             metadata=$1
+         WHERE cf_order_id=$2`,
+        [
+          JSON.stringify({
+            error: data.data.error_details,
+            message: paymentData.payment_message,
+          }),
+          orderId
+        ]
+      );
+    }
+
+    if (data.type === "PAYMENT_USER_DROPPED_WEBHOOK") {
+      await client.query(
+        `UPDATE tbl_dsa_payments 
+         SET status='FAILED',
+             metadata=$1
+         WHERE cf_order_id=$2`,
+        [
+          JSON.stringify({
+            message: paymentData.payment_message,
+            reason: "USER_DROPPED"
+          }),
+          orderId
+        ]
+      );
+    }
+
+    await client.query("COMMIT");
+
+    return res.json({ status: "ok" });
+
+  } catch (err) {
+    await client.query("ROLLBACK");
+    console.error("Webhook Error:", err.message);
+
+    return res.status(500).send("Webhook error");
+
+  } finally {
+    client.release();
+  }
+};
+
+export const markPaymentFailed = async (req, res) => {
+  const { order_id } = req.body;
+
+  await pool.query(
+    `UPDATE tbl_dsa_payments
+     SET status='FAILED'
+     WHERE cf_order_id=$1 AND status='CREATED'`,
+    [order_id]
+  );
+
+  res.json({ success: true });
 };

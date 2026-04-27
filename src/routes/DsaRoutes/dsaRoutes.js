@@ -7,6 +7,7 @@ import detailLeadRoutes from "./detailLead.routes.js";
 import supportRoutes from "./support.routes.js";
 import miscRoutes from "./misc.routes.js";
 import templateRoutes from "./template.routes.js";
+import paymentRoutes from "./payment.routes.js";
 
 const router = express.Router();
 
@@ -30,5 +31,8 @@ router.use("/", miscRoutes);
 
 // Template Route
 router.use("/", templateRoutes);
+
+// Payment Route
+router.use("/", paymentRoutes);
 
 export default router;
