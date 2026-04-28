@@ -16,6 +16,7 @@ import { startNewsCron } from './cron/newsCron.js';
 import customerRoutes from './customer/routes/customerRoutes.js';
 import productsRoutes from "./products/index.js"
 import notificationRoutes from './routes/notificationRoutes.js';
+import webhookRoutes from './webhooks/webhook.routes.js';
 
 startNewsCron();
 
@@ -32,6 +33,9 @@ app.use(
     credentials: true,
   })
 );
+
+app.use("/api/v1/webhooks", webhookRoutes);
+
 app.use(express.json());
 
 // app.use(express.json({ limit: "10mb" }));
