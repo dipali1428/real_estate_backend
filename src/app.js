@@ -30,6 +30,7 @@ app.use(
     origin: [
       'http://localhost:3000',
       'http://192.168.1.83:3000',
+      'http://192.168.1.122:3000',
       'https://www.infinityarthvishva.com',
       'https://infinityarthvishva.com',
     ],
@@ -48,6 +49,10 @@ app.use(express.json());
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', message: 'Infi Dash Express Backend Running' });
 });
+
+// ✅ Bond direct routes (to match frontend expectations) [MOVED TO TOP]
+// app.use("/api/bonds", bondRoutes);
+// app.use("/api/admin/bonds", bondAdminRoutes);
 
 // ✅ Auth routes
 app.use('/api/auth', authRoutes);
