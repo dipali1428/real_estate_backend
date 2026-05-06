@@ -1249,6 +1249,15 @@ export const verifyPanAndUpdateProfile = async (req, res) => {
     );
 
     const apiRes = response.data;
+    
+    //? Updated this part
+    const toISO = (dob) => {
+      const clean = dob.replace(/\//g, "-");
+      const [day, month, year] = clean.split("-");
+      return `${year}-${month}-${day}`;
+    };
+
+    const dbDob = toISO(date_of_birth);
 
     if (apiRes.code !== 200 || !apiRes.data || apiRes.data.status !== "valid") {
       return res.status(400).json({
@@ -1277,7 +1286,7 @@ export const verifyPanAndUpdateProfile = async (req, res) => {
         pan_verified = true,
         updated_at = NOW()
       WHERE id = $4`,
-      [formattedName, apiRes.data.pan, date_of_birth, userId],
+      [formattedName, apiRes.data.pan, dbDob, userId],
     );
 
     await updateKYCCompletion(userId);
