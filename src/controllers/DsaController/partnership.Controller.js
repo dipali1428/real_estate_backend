@@ -108,13 +108,25 @@ export const verifyPanAndCreatePartner = async (req, res) => {
             return res.status(400).json({ message: "Invalid PAN format." });
         }
 
-        const normalizedDob = date_of_birth.replace(/\//g, "-");
+        //? Added for fixing DOB format issues from frontend (accepts both DD/MM/YYYY and DD-MM-YYYY)
+        const formatDOB = (dob) => {
+            const clean = dob.replace(/-/g, "/"); // ensure DD/MM/YYYY
+            const [day, month, year] = clean.split("/");
 
-        if (!/^\d{2}-\d{2}-\d{4}$/.test(normalizedDob)) {
-            return res.status(400).json({
-                message: "DOB must be in DD-MM-YYYY format.",
-            });
-        }
+            return {
+                forAPI: `${day}/${month}/${year}`,     // Sandbox
+                forDB: `${year}-${month}-${day}`,      // PostgreSQL
+            };
+        };
+
+        // const normalizedDob = date_of_birth.replace(/\//g, "-");
+        const { forAPI, forDB } = formatDOB(date_of_birth);
+
+        // if (!/^\d{2}-\d{2}-\d{4}$/.test(normalizedDob)) {
+        //     return res.status(400).json({
+        //         message: "DOB must be in DD-MM-YYYY format.",
+        //     });
+        // }
 
         // 🔹 Validate user type
         const { rows: userRows } = await pool.query(
@@ -157,7 +169,7 @@ export const verifyPanAndCreatePartner = async (req, res) => {
                     "@entity": "in.co.sandbox.kyc.pan_verification.request",
                     pan: cleanPan,
                     name_as_per_pan,
-                    date_of_birth,
+                    date_of_birth: forAPI,
                     consent: "Y",
                     reason: "Partner PAN Verification",
                 },
@@ -198,8 +210,9 @@ export const verifyPanAndCreatePartner = async (req, res) => {
         // ✅ FIXED AGE CALCULATION (MAIN BUG FIX)
         let age;
 
-        const [day, month, year] = normalizedDob.split("-");
-        const dob = new Date(`${year}-${month}-${day}`);
+        // const [day, month, year] = normalizedDob.split("-");
+        // const dob = new Date(`${year}-${month}-${day}`);
+        const dob = new Date(forDB);
 
         if (isNaN(dob.getTime())) {
             return res.status(400).json({
@@ -236,7 +249,7 @@ export const verifyPanAndCreatePartner = async (req, res) => {
                 userId,
                 formattedName,
                 age,
-                normalizedDob,
+                forDB,
                 apiRes.data.pan,
                 isPrimary,
             ]
