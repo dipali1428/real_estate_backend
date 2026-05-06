@@ -2469,11 +2469,11 @@ export const createAgreement = async (req, res) => {
 
     // 🔹 6. Split Name
     const nameParts = user.name?.trim().split(" ") || [];
-    const firstName = nameParts[0] || "NA";
-    const middleName = nameParts[1] || "NA";
-    const lastName = nameParts[2] || "NA";
+    const firstName = nameParts[0] || " ";
+    const middleName = nameParts[1] || " ";
+    const lastName = nameParts[2] || " ";
 
-    const party_careoff = [middleName, lastName].filter(Boolean).join(" ") || "NA";
+    const party_careoff = [middleName, lastName].filter(Boolean).join(" ") || " ";
 
     // 🔹 DEFAULT DATA BLOCKS =====================================================
     let individualData = {
