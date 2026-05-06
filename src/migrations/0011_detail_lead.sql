@@ -34,7 +34,8 @@ CREATE TABLE
         transaction_reference_no VARCHAR(100),
         invoice_number VARCHAR(100),
         invoice_date TIMESTAMP,
-        policy_number VARCHAR(100);
+        policy_number VARCHAR(100),
+        branch_id INT REFERENCES tbl_branches(id)
     );
     
 -- ALTER SEQUENCE public.tbl_detail_leads_id_seq RESTART WITH 14;

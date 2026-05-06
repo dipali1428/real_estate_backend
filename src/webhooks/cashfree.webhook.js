@@ -95,6 +95,10 @@ export const cashfreeWebhook = async (req, res) => {
         const signature = req.headers["x-webhook-signature"];
         const rawBody = req.body;
 
+        console.log("BODY TYPE:", typeof req.body);
+        console.log("IS BUFFER:", Buffer.isBuffer(req.body));
+        console.log("BODY:", req.body);
+
         // 🔐 VERIFY SIGNATURE (as per docs)
         const expected = crypto
             .createHmac("sha256", process.env.CASHFREE_WEBHOOK_SECRET)

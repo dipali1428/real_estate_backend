@@ -1,6 +1,6 @@
 import express from "express";
 
-import { requireDsa, requireDsaAndCustomer, requireDsaAndRM } from "../../middleware/roleMiddleware.js";
+import { requireDsa, requireDsaAndCustomer, requireDsaAndRMAndBranch } from "../../middleware/roleMiddleware.js";
 import { authenticateToken } from "../../middleware/authMiddleware.js";
 
 import { uploadProfileImageMiddleware } from "../../middleware/uploadAndCompress.js";
@@ -18,7 +18,7 @@ router.put("/profile", authenticateToken, requireDsa, updateProfile);
 router.put("/profile/image", authenticateToken, requireDsaAndCustomer, uploadProfileImageMiddleware, updateProfileImage);
 
 // Generate Referral Code & Get Referral User
-router.get("/profile/share-referral", authenticateToken, requireDsaAndRM, getReferralCode);
+router.get("/profile/share-referral", authenticateToken, requireDsaAndRMAndBranch, getReferralCode);
 router.get("/profile/get-referral-user", authenticateToken, requireDsa, getMyReferrals);
 
 // Create Agreement

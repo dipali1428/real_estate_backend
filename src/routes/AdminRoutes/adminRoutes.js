@@ -11,6 +11,7 @@ import ticketRoutes from "./ticket.route.js";
 import miscRoutes from "./misc.route.js";
 import templateRoutes from "./template.routes.js";
 import couponRoutes from "./coupon.routes.js"
+import branchRoutes from "./branch.route.js";
 
 const router = express.Router();
 
@@ -46,5 +47,8 @@ router.use("/", templateRoutes);
 
 // Coupon Routes
 router.use("/", couponRoutes);
+
+// Branch Routes
+router.use("/", branchRoutes);
 
 export default router;

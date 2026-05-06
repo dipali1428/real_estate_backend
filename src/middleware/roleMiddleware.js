@@ -56,8 +56,8 @@ export const requireDsaAndCustomer = (req, res, next) => {
   next();
 };
 
-export const requireDsaAndRM = (req, res, next) => {
-  if (req.user.role !== "DSA" && req.user.role !== "RM") {
+export const requireDsaAndRMAndBranch = (req, res, next) => {
+  if (req.user.role !== "DSA" && req.user.role !== "RM" && req.user.role !== "BRANCH") {
     return res.status(403).json({ message: "Access denied. DSA or RM only." });
   }
   next();
@@ -91,7 +91,7 @@ export const requiredAccounts = (req, res, next) => {
 };
 
 export const requiredAdminAccounts = (req, res, next) => {
-  if (req.user.role !== "ADMIN" && req.user.role !== "ACCOUNTS") {
+  if (req.user.role !== "ADMIN" && req.user.role !== "ACCOUNTS" && req.user.role !== "DSA") {
     return res
       .status(403)
       .json({ message: "Access denied. Admin or Accounts only." });
@@ -104,6 +104,13 @@ export const requiredAdminAndRM = (req, res, next) => {
     return res
       .status(403)
       .json({ message: "Access denied. Admin or RM only." });
+  }
+  next();
+};
+
+export const requiredBranch = (req, res, next) => {
+  if (req.user.role !== "BRANCH") {
+    return res.status(403).json({ message: "Access denied. Admin only." });
   }
   next();
 };

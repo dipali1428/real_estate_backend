@@ -24,11 +24,13 @@ export const getProfile = async (req, res) => {
       return res.status(400).json({ message: "User ID missing in token." });
 
     const query = `
-      SELECT id, adv_id, name, email, mobile, pan, pan_verified, email_verified, state, city, head, category, date_joined , entity_type, referral_code
+      SELECT id, adv_id, name, email, mobile, pan, pan_verified, email_verified, state, city, head, category, date_joined , entity_type, referral_code, firm_type, pan_dob
       FROM tbl_registeredusers
       WHERE id = $1
-      LIMIT 1;
-    `;
+      LIMIT 1;`;
+
+    const partnershipfirm = `
+      SELECT * FROM tbl_partnership_partners WHERE user_id = $1`;
 
     const query2 = `SELECT * FROM tbl_dsa_kyc WHERE user_id = $1`;
     const query3 = `SELECT status FROM tbl_dsa_agreements WHERE user_id = $1`;
@@ -36,6 +38,7 @@ export const getProfile = async (req, res) => {
     const { rows } = await pool.query(query, [userId]);
     const kycDetails = await pool.query(query2, [userId]);
     const agreementStatus = await pool.query(query3, [userId]);
+    const partnershipdata = await pool.query(partnershipfirm, [userId]);
 
     if (rows.length === 0)
       return res.status(404).json({ message: "User not found." });
@@ -45,6 +48,7 @@ export const getProfile = async (req, res) => {
       user: rows[0],
       kycDetails: kycDetails.rows[0] || null,
       agreementStatus: agreementStatus.rows[0]?.status || null,
+      firmdata: partnershipdata.rows || null,
     });
   } catch (err) {
     console.error("Profile Error:", err);
@@ -516,6 +520,8 @@ export const createReferralLead = async (req, res) => {
     //   type: "lead_created"
     // });
 
+    // TODO: Branch Referral Lead Pending
+
     return res.status(201).json({
       success: true,
       message: "Referral lead created successfully",
@@ -657,8 +663,7 @@ export const createDetailLead = async (req, res) => {
     const prefix = getSubCategoryPrefix(sub_category);
     const likePattern = `${prefix}/${fy}/%`;
 
-    const seqRes = await pool.query(
-      `
+    const seqRes = await pool.query(`
   SELECT COALESCE(
     MAX(
       CAST(SPLIT_PART(detail_lead_id, '/', 3) AS INTEGER)
@@ -673,6 +678,13 @@ export const createDetailLead = async (req, res) => {
 
     const seq = String(seqRes.rows[0].seq).padStart(4, "0");
     const detailLeadId = `${prefix}/${fy}/${seq}`;
+
+    // get branch of DSA
+    const branch = await pool.query(
+      "SELECT branch_id FROM tbl_registeredusers WHERE id = $1 LIMIT 1",
+      [userId]
+    );
+    const branchId = branch.rows[0].branch_id;
 
     // 6️⃣ INSERT (RAW DATA STORED AS-IS)
     const leadInsert = await pool.query(
@@ -690,8 +702,9 @@ export const createDetailLead = async (req, res) => {
     email,
     status,
     is_self_login,
-    form_data)
-  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+    form_data,
+    branch_id)
+  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
   RETURNING id`,
       [
         detailLeadId,
@@ -708,6 +721,7 @@ export const createDetailLead = async (req, res) => {
         status,
         meta.is_self_login ?? false,
         form_data,
+        branchId,
       ],
     );
     const leadDbId = leadInsert.rows[0]?.id;
@@ -1254,17 +1268,16 @@ export const verifyPanAndUpdateProfile = async (req, res) => {
     // ✅ NEW: Update main user table name + pan + pan_verified
     const formattedName = formatName(name_as_per_pan);
 
-    await pool.query(
-      `
+    await pool.query(`
       UPDATE tbl_registeredusers
       SET 
         name = $1,
         pan = $2,
+        pan_dob = $3,
         pan_verified = true,
         updated_at = NOW()
-      WHERE id = $3
-      `,
-      [formattedName, apiRes.data.pan, userId],
+      WHERE id = $4`,
+      [formattedName, apiRes.data.pan, date_of_birth, userId],
     );
 
     await updateKYCCompletion(userId);
@@ -1316,6 +1329,16 @@ export const verifyBankPennyDrop = async (req, res) => {
       `SELECT name, pan_verified FROM tbl_registeredusers WHERE id = $1`,
       [userId],
     );
+
+    const { rows: entityRows } = await pool.query(`
+  SELECT entity_type, firm_type
+  FROM tbl_registeredusers
+  WHERE id = $1
+  `,
+      [userId]
+    );
+
+    const entity = entityRows[0];
 
     if (!users.length) {
       return res.status(404).json({ message: "User not found" });
@@ -1390,8 +1413,7 @@ export const verifyBankPennyDrop = async (req, res) => {
     }
 
     // 🔹 UPSERT into tbl_dsa_kyc
-    await pool.query(
-      `
+    await pool.query(`
       INSERT INTO tbl_dsa_kyc (
         user_id,
         bank_name,
@@ -1412,7 +1434,12 @@ export const verifyBankPennyDrop = async (req, res) => {
       [userId, bank_name, bank_account_number, ifsc_code],
     );
 
-    await updateKYCCompletion(userId);
+    // 🔹 Partnership flow
+    if (entity?.entity_type === "Non-Individual" && entity?.firm_type === "PARTNERSHIP") {
+      await updatePartnershipKYCCompletion(userId);
+    } else {
+      await updateKYCCompletion(userId);
+    }
 
     return res.status(200).json({
       status: "success",
@@ -1936,6 +1963,262 @@ const updateKYCCompletion = async (userId) => {
   `, [userId]);
 };
 
+const updatePartnershipKYCCompletion = async (userId) => {
+  try {
+    // 🔹 Check if any partner is still not verified
+    const { rows } = await pool.query(`
+      SELECT 
+        COUNT(*) FILTER (WHERE COALESCE(is_verified, false) = false) AS pending_count,
+        COUNT(*) AS total_count
+      FROM tbl_partnership_partners
+      WHERE user_id = $1`,
+      [userId]
+    );
+
+    const pendingCount = Number(rows[0]?.pending_count || 0);
+    const totalCount = Number(rows[0]?.total_count || 0);
+
+    // 🔹 Validation checks
+    if (totalCount === 0) {
+      return {
+        status: false,
+        message: "No partnership partners found",
+      };
+    }
+
+    // 🔹 Get bank verification status
+    const { rows: kycRows } = await pool.query(`
+      SELECT COALESCE(bank_verified, false) AS bank_verified
+      FROM tbl_dsa_kyc
+      WHERE user_id = $1
+      LIMIT 1
+      `,
+      [userId]
+    );
+
+    const bankVerified = kycRows[0]?.bank_verified || false;
+
+    if (!bankVerified) {
+      return {
+        status: false,
+        message: "Bank verification pending",
+      };
+    }
+
+    // 🔹 Mark KYC completed only if all partners are verified
+    const kycCompleted = totalCount > 0 && pendingCount === 0 && bankVerified === true;
+
+    await pool.query(`
+      UPDATE tbl_dsa_kyc
+      SET 
+        kyc_completed = $1,
+        updated_at = NOW()
+      WHERE user_id = $2
+      `,
+      [kycCompleted, userId]
+    );
+
+
+  } catch (error) {
+    console.error(
+      "Partnership KYC Completion Error:",
+      error.message
+    );
+    return {
+      status: false,
+      message: "Failed to update partnership KYC",
+    };
+
+  }
+};
+
+// LLP / PVT
+export const verifyCompanyAndDirectors = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    const { company_id } = req.body; // CIN or LLPIN
+
+    if (!userId) {
+      return res.status(401).json({ message: "Unauthorized user." });
+    }
+
+    if (!company_id) {
+      return res.status(400).json({
+        message: "CIN / LLPIN is required.",
+      });
+    }
+
+    const token = await getSandboxToken();
+
+    const response = await axios.post(
+      `${process.env.SANDBOX_BASE_URL}/mca/company/master-data/search`,
+      {
+        "@entity": "in.co.sandbox.kyc.mca.master_data.request",
+        id: company_id,
+        consent: "Y",
+        reason: "Company KYC Verification",
+      },
+      {
+        headers: {
+          Authorization: token,
+          "x-api-key": process.env.SANDBOX_API_KEY,
+          "x-api-version": process.env.SANDBOX_API_VERSION,
+          "Content-Type": "application/json",
+        },
+        timeout: 15000,
+      }
+    );
+    conosle.log("MCA API Response:", response.data);
+
+    const apiRes = response.data;
+
+    await pool.query(`
+      INSERT INTO tbl_cin_verification_logs (user_id, cin, is_valid, raw_response)
+      VALUES ($1, $2, $3, $4)`,
+      [
+        userId,
+        companyData.cin || companyData.llpin,
+        true,
+        apiRes,
+      ]
+    );
+
+    if (apiRes.code !== 200 || !apiRes.data) {
+
+      await pool.query(`
+        INSERT INTO tbl_cin_verification_logs (user_id, cin, is_valid, raw_response)
+        VALUES ($1, $2, $3, $4)`,
+        [
+          userId,
+          company_id,
+          false,
+          apiRes,
+        ]
+      );
+
+      return res.status(400).json({
+        message: "Invalid CIN / LLPIN.",
+      });
+    }
+
+    const data = apiRes.data;
+
+    // 🔹 Extract based on entity type
+    let companyData = null;
+    let directors = [];
+
+    if (data.company_master_data) {
+      companyData = data.company_master_data;
+      directors = data["directors/signatory_details"] || [];
+    } else if (data.llp_master_data) {
+      companyData = data.llp_master_data;
+      directors = data["directors/signatory_details"] || [];
+    } else {
+      return res.status(400).json({
+        message: "Unable to fetch company data.",
+      });
+    }
+
+    // 🔹 Format Name
+    const companyName =
+      companyData.company_name || companyData.llp_name;
+
+    // 🔹 Update main user table
+    await pool.query(
+      `
+      UPDATE tbl_registeredusers
+      SET 
+        name = $1,
+        cin = $2,
+        llpin = $3,
+        cin_verified = true,
+        entity_verified = true,
+        updated_at = NOW()
+      WHERE id = $4
+      `,
+      [
+        companyName,
+        companyData.cin || null,
+        companyData.llpin || null,
+        userId,
+      ]
+    );
+
+    // 🔹 Store company details
+    await pool.query(
+      `
+      INSERT INTO tbl_company_details 
+      (user_id, cin, llpin, roc_code, registration_number, date_of_incorporation, company_status, registered_address, email_id, raw_response)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+      ON CONFLICT (user_id) DO UPDATE SET
+        cin = EXCLUDED.cin,
+        llpin = EXCLUDED.llpin,
+        roc_code = EXCLUDED.roc_code,
+        registration_number = EXCLUDED.registration_number,
+        date_of_incorporation = EXCLUDED.date_of_incorporation,
+        company_status = EXCLUDED.company_status,
+        registered_address = EXCLUDED.registered_address,
+        email_id = EXCLUDED.email_id,
+        raw_response = EXCLUDED.raw_response
+      `,
+      [
+        userId,
+        companyData.cin || null,
+        companyData.llpin || null,
+        companyData.roc_code || null,
+        companyData.registration_number || null,
+        companyData.date_of_incorporation || null,
+        companyData.company_status || companyData.llp_status || null,
+        companyData.registered_address || null,
+        companyData.email_id || null,
+        apiRes,
+      ]
+    );
+
+    // 🔹 Clear old directors (important for re-verification)
+    await pool.query(
+      `DELETE FROM tbl_company_directors WHERE user_id = $1`,
+      [userId]
+    );
+
+    // 🔹 Insert directors
+    for (const dir of directors) {
+      await pool.query(
+        `
+        INSERT INTO tbl_company_directors 
+        (user_id, name, din, designation, begin_date)
+        VALUES ($1,$2,$3,$4,$5)
+        `,
+        [
+          userId,
+          dir.name,
+          dir["din/pan"] || null,
+          dir.designation || null,
+          dir.begin_date || null,
+        ]
+      );
+    }
+
+    // await updateKYCCompletion(userId);
+
+    return res.status(200).json({
+      message: "Company verified successfully.",
+      data: {
+        company_name: companyName,
+        cin: companyData.cin || null,
+        llpin: companyData.llpin || null,
+        total_directors: directors.length,
+      },
+    });
+  } catch (err) {
+    console.error("CIN Verification Error:", err?.response?.data || err);
+
+    return res.status(500).json({
+      message: "Company verification failed.",
+    });
+  }
+};
+
 // 🔹 GET USER TDS (For Download / View)
 export const getUserTds = async (req, res) => {
   try {
@@ -2091,19 +2374,14 @@ export const createAgreement = async (req, res) => {
 
     // 🔹 1. Fetch user
     const userQuery = `
-      SELECT id, name, email, mobile, pan, entity_type
+      SELECT id, name, email, mobile, pan, entity_type, firm_type
       FROM tbl_registeredusers
       WHERE id = $1
       LIMIT 1;
     `;
 
     // 🔹 2. Fetch KYC
-    const kycQuery = `
-      SELECT *
-      FROM tbl_dsa_kyc
-      WHERE user_id = $1
-      LIMIT 1;
-    `;
+    const kycQuery = `SELECT * FROM tbl_dsa_kyc WHERE user_id = $1 LIMIT 1;`;
 
     const { rows: userRows } = await pool.query(userQuery, [userId]);
     const { rows: kycRows } = await pool.query(kycQuery, [userId]);
@@ -2122,11 +2400,11 @@ export const createAgreement = async (req, res) => {
       });
     }
 
-    if (!kyc.aadhaar_verified) {
-      return res.status(400).json({
-        message: "Aadhaar not verified.",
-      });
-    }
+    // if (!kyc.aadhaar_verified) {
+    //   return res.status(400).json({
+    //     message: "Aadhaar not verified.",
+    //   });
+    // }
 
     // 🔹 Check if agreement already exists
     const existingAgreementQuery = `
@@ -2155,8 +2433,7 @@ export const createAgreement = async (req, res) => {
     }
 
     // ✅ Full address (best approach)
-    const fullAddress =
-      aadhaarData.full_address ||
+    const fullAddress = aadhaarData.full_address ||
       [
         address.house,
         address.street,
@@ -2189,6 +2466,152 @@ export const createAgreement = async (req, res) => {
 
     const party_careoff = [middleName, lastName].filter(Boolean).join(" ") || "NA";
 
+    // 🔹 DEFAULT DATA BLOCKS =====================================================
+    let individualData = {
+      party_full_name: user.name || "-",
+      party_pan: user.pan || "-",
+      party_aadhaar: kyc.aadhaar_number || "-",
+      party_age: age ? String(age) : "-",
+      party_careoff: party_careoff || "-",
+      party_address: kyc.current_address || fullAddress || "-",
+    };
+
+    let partnershipData = {
+      ptnr_firm_name: "-",
+      ptnr_firm_address: "-",
+      ptnr_firm_pan: "-",
+
+      ptnr_indv_name_1: "-",
+      ptnr_indv_pan_1: "-",
+      ptnr_indv_aadhaar_1: "-",
+      ptnr_indv_age_1: "-",
+
+      ptnr_indv_name_2: "-",
+      ptnr_indv_pan_2: "-",
+      ptnr_indv_aadhaar_2: "-",
+      ptnr_indv_age_2: "-",
+    };
+
+    let companyData = {
+      comp_name: "-",
+      comp_registered_office: "-",
+      comp_pan: "-",
+
+      comp_indv_name_1: "-",
+      comp_indv_aadhaar_1: "-",
+      comp_indv_pan_1: "-",
+      comp_indv_age_1: "-",
+
+      comp_indv_name_2: "-",
+      comp_indv_aadhaar_2: "-",
+      comp_indv_pan_2: "-",
+      comp_indv_age_2: "-",
+    };
+
+    // 🔹 PARTNERSHIP
+    // =====================================================
+
+    if (user.entity_type === "Non-Individual" && user.firm_type === "PARTNERSHIP") {
+
+      // 🔹 Individual block should be "-"
+      individualData = {
+        party_full_name: "-",
+        party_pan: "-",
+        party_aadhaar: "-",
+        party_age: "-",
+        party_careoff: "-",
+        party_address: "-",
+      };
+
+      // 🔹 Fetch Partners
+      const { rows: partners } = await pool.query(`
+    SELECT * FROM tbl_partnership_partners
+    WHERE user_id = $1 AND is_verified = true
+    ORDER BY is_primary DESC, id ASC`,
+        [userId]
+      );
+
+      if (!partners.length) {
+        return res.status(400).json({
+          message: "Partners not added",
+        });
+      }
+
+      const p1 = partners[0] || {};
+      const p2 = partners[1] || {};
+
+      partnershipData = {
+        // Firm Details
+        ptnr_firm_name: user.name || "-",
+        ptnr_firm_address: kyc.current_address || "-",
+        ptnr_firm_pan: user.pan || "-",
+
+        // Partner 1
+        ptnr_indv_name_1: p1.full_name || "-",
+        ptnr_indv_pan_1: p1.pan || "-",
+        ptnr_indv_aadhaar_1: p1.aadhaar || "-",
+        ptnr_indv_age_1: p1.age ? String(p1.age) : "-",
+
+        // Partner 2
+        ptnr_indv_name_2: p2.full_name || "-",
+        ptnr_indv_pan_2: p2.pan || "-",
+        ptnr_indv_aadhaar_2: p2.aadhaar || "-",
+        ptnr_indv_age_2: p2.age ? String(p2.age) : "-",
+      };
+    }
+
+    // 🔹 COMPANY / LLP / PVT LTD
+    // =====================================================
+
+    else if (user.entity_type === "Non-Individual" && ["LLP", "PVT"].includes(user.firm_type)) {
+
+      // 🔹 Individual block should be "-"
+      individualData = {
+        party_full_name: "-",
+        party_pan: "-",
+        party_aadhaar: "-",
+        party_age: "-",
+        party_careoff: "-",
+        party_address: "-",
+      };
+
+      // 🔹 Partnership block should remain "-"
+      partnershipData = {
+        ptnr_firm_name: "-",
+        ptnr_firm_address: "-",
+        ptnr_firm_pan: "-",
+
+        ptnr_indv_name_1: "-",
+        ptnr_indv_pan_1: "-",
+        ptnr_indv_aadhaar_1: "-",
+        ptnr_indv_age_1: "-",
+
+        ptnr_indv_name_2: "-",
+        ptnr_indv_pan_2: "-",
+        ptnr_indv_aadhaar_2: "-",
+        ptnr_indv_age_2: "-",
+      };
+
+      // 🔹 Company Block
+      companyData = {
+        comp_name: user.name || "-",
+        comp_registered_office: kyc.current_address || "-",
+        comp_pan: user.pan || "-",
+
+        // Director 1
+        comp_indv_name_1: "-",
+        comp_indv_aadhaar_1: "-",
+        comp_indv_pan_1: "-",
+        comp_indv_age_1: "-",
+
+        // Director 2
+        comp_indv_name_2: "-",
+        comp_indv_aadhaar_2: "-",
+        comp_indv_pan_2: "-",
+        comp_indv_age_2: "-",
+      };
+    }
+
     // 🔹 7. Build Payload
     const payload = {
       request_book_uuid: process.env.CASE_DOCKER_UUID,
@@ -2202,7 +2625,7 @@ export const createAgreement = async (req, res) => {
           call_code: 1,
           is_vendor: false,
           last_name: lastName,
-          partyType: user.entity_type || "Individual",
+          partyType: "Individual",
           first_name: firstName,
 
           homeAddress: {
@@ -2214,7 +2637,7 @@ export const createAgreement = async (req, res) => {
             district: 1,
           },
           middle_name: middleName,
-          phone_number: user.mobile || "",
+          phone_number: user.mobile,
           custom_field_data: {},
           associated_industry: 8,
 
@@ -2227,10 +2650,22 @@ export const createAgreement = async (req, res) => {
             district: 1,
           },
         },
-        party_pan: user.pan || "",
-        party_aadhaar: kyc.aadhaar_number || "",
-        party_age: age ? String(age) : "",
-        party_careoff: party_careoff,
+        // INDIVIDUAL 
+        // party_full_name: nameParts,
+        // party_pan: user.pan || "",
+        // party_aadhaar: kyc.aadhaar_number || "",
+        // party_age: age ? String(age) : "",
+        // party_careoff: party_careoff,
+        // party_address: fullAddress,
+
+        // 🔹 INDIVIDUAL
+        ...individualData,
+
+        // 🔹 PARTNERSHIP
+        ...partnershipData,
+
+        // 🔹 COMPANY
+        ...companyData,
       },
     };
 
@@ -2245,7 +2680,6 @@ export const createAgreement = async (req, res) => {
         },
       }
     );
-
     // ✅ START TRANSACTION
     await pool.query("BEGIN");
 
@@ -2810,7 +3244,6 @@ export const verifyPayment = async (req, res) => {
     );
 
     const payments = response.data;
-    // console.log("CashFree Payment Verification Response:", payments);
 
     // const successfulPayment = payments.find(
     //   (p) => p.payment_status === "SUCCESS"

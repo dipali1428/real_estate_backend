@@ -161,6 +161,7 @@ export const registerPartner = async (req, res) => {
       rm_referral,
       registerToken,
       entity_type,
+      firm_type,
     } = req.body;
 
     // Basic validation
@@ -264,9 +265,9 @@ export const registerPartner = async (req, res) => {
 
     // ✅ No adv_id in query — PostgreSQL trigger handles it
     const insertQuery = `
-      INSERT INTO tbl_registeredusers (name, email, mobile, state, city, password, referred_by_rm, entity_type)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-      RETURNING id, adv_id, name, email, mobile, entity_type;
+      INSERT INTO tbl_registeredusers (name, email, mobile, state, city, password, referred_by_rm, entity_type, firm_type)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      RETURNING id, adv_id, name, email, mobile, entity_type, firm_type;
     `;
 
     const { rows } = await pool.query(insertQuery, [
@@ -278,6 +279,7 @@ export const registerPartner = async (req, res) => {
       hashedPassword,
       referredByRM,
       entity_type,
+      firm_type || null,
     ]);
 
     const user = rows[0];
