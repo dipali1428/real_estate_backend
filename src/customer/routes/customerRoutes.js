@@ -51,7 +51,7 @@ router.get("/goal-progress/:goal_id", authenticateToken, requireUnlistedUser, go
    🔹 WISHLIST ROUTES
 ================================ */
 router.post("/add-wishlist", authenticateToken, requireUnlistedUser, addWishlist);
-router.get("/my-wishlist", authenticateToken, requireUnlistedUser, getWishlist);
+router.get("/my-wishlist", authenticateToken, getWishlist);
 router.get("/wishlist/:id", authenticateToken, requireUnlistedUser, getWishlistById);
 router.delete("/remove-wishlist/:id", authenticateToken, requireUnlistedUser, removeWishlist);
 router.get("/wishlist-count", authenticateToken, requireUnlistedUser, wishlistCount);
@@ -59,7 +59,7 @@ router.get("/wishlist-count", authenticateToken, requireUnlistedUser, wishlistCo
 /* ===============================
    🔥 PORTFOLIO ROUTE (NEW)
 ================================ */
-router.get("/portfolio", authenticateToken, requireUnlistedUser,mainPortfolio);
+router.get("/portfolio", authenticateToken, requireUnlistedUser, mainPortfolio);
 
 /* ================= REPORT ROUTES ================= */
 router.get("/reports/overview", authenticateToken, requireUnlistedUser, getOverallReports);

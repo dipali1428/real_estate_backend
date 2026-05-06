@@ -2,10 +2,9 @@ import pool from '../../../config/db.js';
 
 export const getWishlist = async (req, res) => {
   try {
-    const user_id = req.user.id;
+    const user_id = req.user?.id;
 
-    const result = await pool.query(
-      `
+    const result = await pool.query(`
       SELECT 
         id,
         product_type,

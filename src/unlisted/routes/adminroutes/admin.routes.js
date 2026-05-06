@@ -26,7 +26,23 @@ import { getDematAccount } from "../../controllers/userController/demat.js"
 // PMS Admin
 import { uploadPMSFunds, getAllFunds, deleteFund } from '../../controllers/adminController/products/investments/pms/pmsAdmin.controller.js';
 
+import {uploadRealEstate,updateRealEstate,deleteRealEstate} from "../../controllers/adminController/products/investments/realestate/realestatecontroller.js";
+import {
+   uploadBondsCSV,
+   deleteBond,
+   updateBond
+} from "../../controllers/adminController/products/investments/bonds/bondAdminController.js";
+import { getAllBonds } from "../../../products/controller/investments/bonds/bondController.js";
 
+import { uploadFDPlans } from "../../controllers/adminController/products/investments/FD/fdUpload.controller.js";
+import { getAdminFDPlans } from "../../controllers/adminController/products/investments/FD/fdGetPlan.controller.js";
+import { deleteFDPlan } from "../../controllers/adminController/products/investments/FD/fdDelete.controller.js";
+import { updateFDPlan } from "../../controllers/adminController/products/investments/FD/fdUpdate.controller.js";
+
+
+import { uploadAIFFunds, deleteFund as deleteAIFFund} from '../../controllers/adminController/products/investments/aif/aifAdmin.controller.js';
+import { getAllAIFFunds } from "../../../products/controller/investments/aif/aifController.js";
+import upload from "../../../config/multer.js";
 const router = express.Router();
 
 
@@ -81,9 +97,17 @@ router.get("/shares/:share_id/graph", getSharePriceGraph);
 router.get("/user/portfolio", authenticateToken, requireUnlistedAdmin, getUserPortfolio);
 
 //   =========================== PMS FUNDS (Admin) ===========================
-router.get("/pms/funds", authenticateToken, requireUnlistedAdmin, getAllFunds);
+router.get("/pms/funds",  getAllFunds);
 router.post("/pms/upload", authenticateToken, requireUnlistedAdmin, uploadPMSFunds);
 router.delete("/pms/:id", authenticateToken, requireUnlistedAdmin, deleteFund);
+
+// =========================== Real estate file uploading  ===========================
+router.post("/real-estate", authenticateToken,
+   requireUnlistedAdmin, uploadRealEstate);
+   router.post("/real-estate", uploadRealEstate);
+router.put("/real-estate/:id", authenticateToken, requireUnlistedAdmin, updateRealEstate);
+router.delete("/real-estate/:id", authenticateToken, requireUnlistedAdmin, deleteRealEstate);
+
 
 router.get("/user/demat/:userId", authenticateToken, requireUnlistedAdmin, getDematAccount);
 
@@ -92,6 +116,36 @@ router.post('/enquiries', createEnquiry);
 router.get("/enquiries", requireUnlistedAdmin, getAllEnquiries);
 
 
+/* ===========================
+   BONDS
+=========================== */
+router.get("/bonds/all", authenticateToken, requireUnlistedAdmin, getAllBonds);
+router.post("/bonds/upload", authenticateToken, requireUnlistedAdmin, upload.single("file"), uploadBondsCSV);
+router.delete("/bonds/delete/:bond_id", authenticateToken, requireUnlistedAdmin, deleteBond);
+router.put("/bonds/update/:bond_id", authenticateToken, requireUnlistedAdmin, updateBond);
+
+
+
+/*=============================
+FD admin dashboard route
+=============================*/
+//1.upload
+router.post("/fd/upload", authenticateToken, requireUnlistedAdmin, upload.single("file"), uploadFDPlans);
+
+//2.delete
+router.delete("/fd/delete/:id", authenticateToken, requireUnlistedAdmin, deleteFDPlan);
+
+//3.Get
+router.get("/fd/plans", authenticateToken, requireUnlistedAdmin, getAdminFDPlans);
+
+//4.Update
+router.put("/fd/update/:id", authenticateToken, requireUnlistedAdmin, updateFDPlan);
+
+
+// AIF FUNDS (Admin)
+router.get("/aif/funds", getAllFunds);
+router.post("/aif/upload", authenticateToken, requireUnlistedAdmin, uploadAIFFunds);
+router.delete("/aif/:id", authenticateToken, requireUnlistedAdmin, deleteAIFFund);
 // ===========================LOGOUT ===========================
 router.post("/logout", authenticateToken, requireUnlistedAdmin, (req, res) => {
    res.json({
