@@ -2055,11 +2055,12 @@ export const generateCoupons = async (req, res) => {
   }
 };
 
+// Get Copoun Details with filters and pagination
 export const getCouponsDetails = async (req, res) => {
   try {
     const {
       status,
-      batch_id,
+      batch_label,
       coupon_code,
       from_date,
       to_date,
@@ -2082,9 +2083,10 @@ export const getCouponsDetails = async (req, res) => {
       values.push(status);
     }
 
-    if (batch_id) {
-      conditions.push(`c.batch_id = $${idx++}`);
-      values.push(batch_id);
+    // ✅ Filter using batch_label instead of batch_id
+    if (batch_label) {
+      conditions.push(`b.batch_label ILIKE $${idx++}`);
+      values.push(`%${batch_label}%`);
     }
 
     if (coupon_code) {
@@ -2146,7 +2148,7 @@ export const getCouponsDetails = async (req, res) => {
       LIMIT $${idx++} OFFSET $${idx++}
     `;
 
-    // Separate values for main query
+    // 🔹 Main Query Values
     const dataValues = [...values];
     dataValues.push(parsedLimit, offset);
 
@@ -2157,16 +2159,13 @@ export const getCouponsDetails = async (req, res) => {
     const countQuery = `
       SELECT COUNT(*) 
       FROM tbl_coupons c
+      LEFT JOIN tbl_coupon_batches b ON c.batch_id = b.id
       ${whereClause}
     `;
 
-    let countResult;
-
-    if (values.length > 0) {
-      countResult = await pool.query(countQuery, values);
-    } else {
-      countResult = await pool.query(countQuery);
-    }
+    const countResult = values.length
+      ? await pool.query(countQuery, values)
+      : await pool.query(countQuery);
 
     const total = parseInt(countResult.rows[0].count);
 
