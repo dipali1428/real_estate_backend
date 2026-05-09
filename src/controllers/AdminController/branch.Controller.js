@@ -627,3 +627,297 @@ export const changeDSABranch = async (req, res) => {
         });
     }
 };
+
+// 🔹 ASSIGN BRANCH TO BRANCH ROLE USER
+export const assignBranchToBranchUser = async (req, res) => {
+    try {
+
+        const { user_id, branch_id } = req.body;
+
+        // 🔹 Validation
+        if (!user_id || !branch_id) {
+            return res.status(400).json({
+                message: "user_id and branch_id are required.",
+            });
+        }
+
+        // 🔹 Check User Exists
+        const userQuery = `
+            SELECT
+                id,
+                name,
+                email,
+                role,
+                branch_id
+            FROM tbl_registeredusers
+            WHERE id = $1
+            LIMIT 1;
+        `;
+
+        const userResult = await pool.query(userQuery, [user_id]);
+
+        if (userResult.rows.length === 0) {
+            return res.status(404).json({
+                message: "User not found.",
+            });
+        }
+
+        const user = userResult.rows[0];
+
+        // 🔹 Only BRANCH role allowed
+        if (user.role !== "BRANCH") {
+            return res.status(400).json({
+                message: "Only BRANCH role users can be assigned.",
+            });
+        }
+
+        // 🔹 Check Branch Exists
+        const branchQuery = `
+            SELECT id, name
+            FROM tbl_branches
+            WHERE id = $1
+            LIMIT 1;
+        `;
+
+        const branchResult = await pool.query(branchQuery, [branch_id]);
+
+        if (branchResult.rows.length === 0) {
+            return res.status(404).json({
+                message: "Branch not found.",
+            });
+        }
+
+        // 🔹 Update User Branch
+        const updateQuery = `
+            UPDATE tbl_registeredusers
+            SET
+                branch_id = $1,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = $2
+
+            RETURNING
+                id,
+                adv_id,
+                name,
+                email,
+                mobile,
+                role,
+                branch_id;
+        `;
+
+        const updateResult = await pool.query(updateQuery, [
+            branch_id,
+            user_id,
+        ]);
+
+        return res.status(200).json({
+            message: "Branch assigned successfully.",
+            data: updateResult.rows[0],
+        });
+
+    } catch (err) {
+
+        console.error("Assign Branch To Branch User Error:", err);
+
+        return res.status(500).json({
+            message: "Internal server error.",
+        });
+    }
+};
+
+// 🔹 GET ALL BRANCH ROLE USERS
+export const getBranchRoleUsers = async (req, res) => {
+    try {
+
+        // 🔹 Pagination
+        const page = parseInt(req.query.page) || 1;
+        const limit = parseInt(req.query.limit) || 10;
+
+        const validatedLimit = Math.min(Math.max(limit, 1), 100);
+        const offset = (page - 1) * validatedLimit;
+
+        // 🔹 Search
+        const search = req.query.search?.trim() || "";
+
+        // 🔹 Count Query
+        const countQuery = `
+            SELECT COUNT(*) AS total
+
+            FROM tbl_registeredusers u
+
+            LEFT JOIN tbl_branches b
+                ON b.id = u.branch_id
+
+            WHERE u.role = 'BRANCH'
+            AND (
+                u.name ILIKE $1
+                OR u.email ILIKE $1
+                OR u.mobile ILIKE $1
+                OR u.adv_id ILIKE $1
+                OR COALESCE(b.name, '') ILIKE $1
+            );
+        `;
+
+        const countResult = await pool.query(countQuery, [
+            `%${search}%`,
+        ]);
+
+        const totalRecords = parseInt(countResult.rows[0].total);
+
+        // 🔹 Main Query
+        const query = `
+            SELECT
+                u.id,
+                u.name,
+                u.email,
+                u.mobile,
+                u.city,
+                u.state,
+                u.role,
+                u.date_joined,
+
+                b.id AS branch_id,
+                b.name AS branch_name,
+                b.city AS branch_city,
+                b.state AS branch_state
+
+            FROM tbl_registeredusers u
+
+            LEFT JOIN tbl_branches b
+                ON b.id = u.branch_id
+
+            WHERE u.role = 'BRANCH'
+            AND (
+                u.name ILIKE $1
+                OR u.email ILIKE $1
+                OR u.mobile ILIKE $1
+                OR u.adv_id ILIKE $1
+                OR COALESCE(b.name, '') ILIKE $1
+            )
+
+            ORDER BY u.updated_at DESC
+
+            LIMIT $2 OFFSET $3;
+        `;
+
+        const { rows } = await pool.query(query, [
+            `%${search}%`,
+            validatedLimit,
+            offset,
+        ]);
+
+        return res.status(200).json({
+            message: "Branch role users fetched successfully.",
+
+            pagination: {
+                total_records: totalRecords,
+                current_page: page,
+                per_page: validatedLimit,
+                total_pages: Math.ceil(totalRecords / validatedLimit),
+                has_next_page: offset + validatedLimit < totalRecords,
+                has_previous_page: page > 1,
+            },
+
+            total: rows.length,
+
+            data: rows,
+        });
+
+    } catch (err) {
+
+        console.error("Get Branch Role Users Error:", err);
+
+        return res.status(500).json({
+            message: "Internal server error.",
+        });
+    }
+};
+
+// 🔹 CHANGE BRANCH OF BRANCH ROLE USER
+export const changeBranchForBranchUser = async (req, res) => {
+    try {
+
+        const { user_id, branch_id } = req.body;
+
+        // 🔹 Validation
+        if (!user_id || !branch_id) {
+            return res.status(400).json({
+                message: "user_id and branch_id are required.",
+            });
+        }
+
+        // 🔹 Check User Exists
+        const userQuery = `
+            SELECT id, role
+            FROM tbl_registeredusers
+            WHERE id = $1
+            LIMIT 1;
+        `;
+
+        const userResult = await pool.query(userQuery, [user_id]);
+
+        if (userResult.rows.length === 0) {
+            return res.status(404).json({
+                message: "User not found.",
+            });
+        }
+
+        if (userResult.rows[0].role !== "BRANCH") {
+            return res.status(400).json({
+                message: "User is not a BRANCH role user.",
+            });
+        }
+
+        // 🔹 Check Branch Exists
+        const branchQuery = `
+            SELECT id
+            FROM tbl_branches
+            WHERE id = $1
+            LIMIT 1;
+        `;
+
+        const branchResult = await pool.query(branchQuery, [branch_id]);
+
+        if (branchResult.rows.length === 0) {
+            return res.status(404).json({
+                message: "Branch not found.",
+            });
+        }
+
+        // 🔹 Update Branch
+        const updateQuery = `
+            UPDATE tbl_registeredusers
+            SET
+                branch_id = $1,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = $2
+
+            RETURNING
+                id,
+                adv_id,
+                name,
+                email,
+                mobile,
+                role,
+                branch_id;
+        `;
+
+        const updateResult = await pool.query(updateQuery, [
+            branch_id,
+            user_id,
+        ]);
+
+        return res.status(200).json({
+            message: "Branch updated successfully.",
+            data: updateResult.rows[0],
+        });
+
+    } catch (err) {
+
+        console.error("Change Branch For Branch User Error:", err);
+
+        return res.status(500).json({
+            message: "Internal server error.",
+        });
+    }
+};

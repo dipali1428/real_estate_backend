@@ -6,6 +6,3 @@ CREATE TABLE
         state VARCHAR(100),
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
-
-INSERT INTO tbl_branches (name, city, state)
-VALUES ('Pune - Moshi', 'Pune', 'Maharashtra');
