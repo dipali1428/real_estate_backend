@@ -151,7 +151,7 @@ export const getDSAKYCStatus = async (req, res) => {
       limit,
       total,
       totalPages: Math.ceil(total / limit),
-      data: result.rows
+      data: result.rows,
     });
 
   } catch (error) {
@@ -159,8 +159,260 @@ export const getDSAKYCStatus = async (req, res) => {
 
     return res.status(500).json({
       success: false,
-      message: "Failed to fetch DSA KYC data"
+      message: "Failed to fetch DSA KYC data",
     });
+  }
+};
 
+// 🔹 GET COMPLETED DETAIL LEADS (ACCOUNTS ONLY)
+export const getCompletedDetailLeads = async (req, res) => {
+  try {
+    const userRole = req.user?.role;
+    if (userRole !== "ACCOUNTS") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied. Accounts only.",
+      });
+    }
+
+    let { page = 1, limit = 20, search = "" } = req.query;
+    page = Number(page);
+    limit = Number(limit);
+    if (Number.isNaN(page) || page < 1) page = 1;
+    if (Number.isNaN(limit) || limit < 1) limit = 20;
+    if (limit > 100) limit = 100;
+
+    const offset = (page - 1) * limit;
+    const values = [];
+    let whereClause = `WHERE dl.lead_status = 'COMPLETED'`;
+
+    if (search && search.trim() !== "") {
+      const searchTerm = `%${search.trim()}%`;
+      values.push(searchTerm);
+      whereClause += `
+        AND (
+          dl.lead_name ILIKE $${values.length} OR
+          dl.contact_number ILIKE $${values.length} OR
+          dl.email ILIKE $${values.length} OR
+          dl.detail_lead_id ILIKE $${values.length}
+        )`;
+    }
+
+    const query = `
+      SELECT
+        dl.id,
+        dl.detail_lead_id,
+        dl.lead_name,
+        dl.contact_number,
+        dl.email,
+        dl.department,
+        dl.sub_category,
+        dl.product_type,
+        dl.disbursement_amount,
+        dl.gross_payout_amount,
+        dl.gst_amount,
+        dl.tds_amount,
+        dl.net_payout_amount,
+        dl.payout_date,
+        dl.payout_id,
+        dl.payment_mode,
+        dl.transaction_reference_no,
+        dl.invoice_number,
+        dl.invoice_date,
+        dl.policy_number,
+        dl.lead_status,
+        dl.created_at,
+        
+        -- DSA INFO
+        dsa.id AS dsa_id,
+        dsa.name AS dsa_name,
+        dsa.adv_id AS dsa_adv_id,
+        dsa.email AS dsa_email,
+        dsa.mobile AS dsa_mobile,
+        
+        -- DSA BANK DETAILS
+        kyc.bank_name,
+        kyc.bank_account_number,
+        kyc.ifsc_code,
+        kyc.bank_verified,
+        kyc.kyc_completed,
+        
+        -- AGREEMENT STATUS
+        (
+          SELECT a.id
+          FROM tbl_dsa_agreements a
+          WHERE a.user_id = dl.dsa_id
+          ORDER BY a.created_at DESC, a.id DESC
+          LIMIT 1
+        ) AS agreement_id,
+        (
+          SELECT a.status
+          FROM tbl_dsa_agreements a
+          WHERE a.user_id = dl.dsa_id
+          ORDER BY a.created_at DESC, a.id DESC
+          LIMIT 1
+        ) AS agreement_status,
+        
+        -- ASSIGNED RM INFO
+        arm.id AS assigned_rm_id,
+        arm.name AS assigned_rm_name,
+        arm.email AS assigned_rm_email,
+        arm.mobile AS assigned_rm_mobile
+      FROM tbl_detail_leads dl
+      LEFT JOIN tbl_registeredusers dsa ON dsa.id = dl.dsa_id
+      LEFT JOIN tbl_dsa_kyc kyc ON kyc.user_id = dl.dsa_id
+      LEFT JOIN tbl_registeredusers arm ON arm.id = dl.assigned_rm_id
+      ${whereClause}
+      ORDER BY dl.created_at DESC
+      LIMIT $${values.length + 1}
+      OFFSET $${values.length + 2}
+    `;
+
+    values.push(limit, offset);
+    const result = await pool.query(query, values);
+
+    const countQuery = `
+      SELECT COUNT(*) AS total
+      FROM tbl_detail_leads dl
+      ${whereClause}
+    `;
+    const countResult = await pool.query(countQuery, values.slice(0, values.length - 2));
+    const total = Number(countResult.rows[0]?.total || 0);
+
+    return res.status(200).json({
+      success: true,
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+      data: result.rows,
+    });
+  } catch (error) {
+    console.error("Get Completed Detail Leads For Account Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Server error while fetching completed detail leads.",
+    });
+  }
+};
+
+// 🔹 GET COMPLETED REFERRAL LEADS (ACCOUNTS ONLY)
+export const getCompletedReferralLeads = async (req, res) => {
+  try {
+    const userRole = req.user?.role;
+    if (userRole !== "ACCOUNTS") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied. Accounts only.",
+      });
+    }
+
+    let { page = 1, limit = 20, search = "" } = req.query;
+    page = Number(page);
+    limit = Number(limit);
+    if (Number.isNaN(page) || page < 1) page = 1;
+    if (Number.isNaN(limit) || limit < 1) limit = 20;
+    if (limit > 100) limit = 100;
+
+    const offset = (page - 1) * limit;
+    const values = [];
+    let whereClause = `WHERE rl.referral_lead_status = 'COMPLETED'`;
+
+    if (search && search.trim() !== "") {
+      const searchTerm = `%${search.trim()}%`;
+      values.push(searchTerm);
+      whereClause += `
+        AND (
+          rl.lead_name ILIKE $${values.length} OR
+          rl.contact_number ILIKE $${values.length} OR
+          rl.email ILIKE $${values.length} OR
+          rl.ref_id ILIKE $${values.length}
+        )`;
+    }
+
+    const query = `
+      SELECT
+        rl.id,
+        rl.ref_id,
+        rl.lead_name,
+        rl.contact_number,
+        rl.email,
+        rl.department,
+        rl.sub_category,
+        rl.notes,
+        rl.rejection_note,
+        rl.referral_lead_status,
+        rl.created_at,
+        
+        -- DSA INFO
+        dsa.id AS dsa_id,
+        dsa.name AS dsa_name,
+        dsa.adv_id AS dsa_adv_id,
+        dsa.email AS dsa_email,
+        dsa.mobile AS dsa_mobile,
+        
+        -- DSA BANK DETAILS
+        kyc.bank_name,
+        kyc.bank_account_number,
+        kyc.ifsc_code,
+        kyc.bank_verified,
+        kyc.kyc_completed,
+        
+        -- AGREEMENT STATUS
+        (
+          SELECT a.id
+          FROM tbl_dsa_agreements a
+          WHERE a.user_id = rl.dsa_id
+          ORDER BY a.created_at DESC, a.id DESC
+          LIMIT 1
+        ) AS agreement_id,
+        (
+          SELECT a.status
+          FROM tbl_dsa_agreements a
+          WHERE a.user_id = rl.dsa_id
+          ORDER BY a.created_at DESC, a.id DESC
+          LIMIT 1
+        ) AS agreement_status,
+        
+        -- ASSIGNED RM INFO
+        arm.id AS assigned_rm_id,
+        arm.name AS assigned_rm_name,
+        arm.email AS assigned_rm_email,
+        arm.mobile AS assigned_rm_mobile
+      FROM tbl_referral_leads rl
+      LEFT JOIN tbl_registeredusers dsa ON dsa.id = rl.dsa_id
+      LEFT JOIN tbl_dsa_kyc kyc ON kyc.user_id = rl.dsa_id
+      LEFT JOIN tbl_registeredusers arm ON arm.id = rl.assigned_rm_id
+      ${whereClause}
+      ORDER BY rl.created_at DESC
+      LIMIT $${values.length + 1}
+      OFFSET $${values.length + 2}
+    `;
+
+    values.push(limit, offset);
+    const result = await pool.query(query, values);
+
+    const countQuery = `
+      SELECT COUNT(*) AS total
+      FROM tbl_referral_leads rl
+      ${whereClause}
+    `;
+    const countResult = await pool.query(countQuery, values.slice(0, values.length - 2));
+    const total = Number(countResult.rows[0]?.total || 0);
+
+    return res.status(200).json({
+      success: true,
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+      data: result.rows,
+    });
+  } catch (error) {
+    console.error("Get Completed Referral Leads For Account Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Server error while fetching completed referral leads.",
+    });
   }
 };
