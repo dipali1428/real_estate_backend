@@ -88,6 +88,8 @@ export const requiredAccounts = (req, res, next) => {
       .json({ message: "Access denied. Accounts only." });
   }
   next();
+
+  
 };
 
 export const requiredAdminAccounts = (req, res, next) => {

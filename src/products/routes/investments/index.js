@@ -1,14 +1,22 @@
 import express from "express";
 
 import mfRoutes from "./mutual-funds/mfRoutes.js";
-import pmsRoutes from "./pms/pmsRoutes.js"
+import pmsRoutes from "./pms/pmsRoutes.js";
+import fdRoutes from "./FD/fdRoutes.js";
+import bondRoutes from "./bonds/bondRoutes.js"
+import realEstateRoutes from './realestate/realestateRoutes.js';
+import meetingRoutes from "./nps/meetingRoutes.js";
+import ncdRoutes from "./ncd/ncdRoutes.js";
 
 const router = express.Router();
 
-// MF Route
 router.use("/mutual-funds", mfRoutes);
-
-// PMS Route
 router.use("/pms-funds", pmsRoutes);
+router.use("/fd", fdRoutes);
+router.use("/bonds",bondRoutes);
+router.use("/realestate", realEstateRoutes);
+router.use('/npsMeetings', meetingRoutes);
+router.use("/ncd", ncdRoutes);
+
 
 export default router;

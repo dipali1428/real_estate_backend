@@ -1,0 +1,43 @@
+CREATE TABLE tbl_real_estate_investments (
+    id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+
+    project_name VARCHAR NOT NULL,
+    developer_name VARCHAR,
+    project_type VARCHAR,
+    location TEXT,
+    total_area INTEGER,
+    rera_id VARCHAR,
+
+    total_asset_value BIGINT,
+    min_investment BIGINT,
+    processing_fee NUMERIC,
+
+    lockin_period_months INTEGER,
+    yield_percentage NUMERIC,
+
+    current_status TEXT,
+    status VARCHAR DEFAULT 'DRAFT',
+
+    sanctions BOOLEAN DEFAULT false,
+    litigations VARCHAR,
+
+    total_units INTEGER,
+    market_price BIGINT,
+    discounted_price BIGINT,
+
+    buyback_price BIGINT,
+    buyback_duration_months INTEGER,
+
+    ownership_structure TEXT,
+    trustee_name VARCHAR,
+    llp_name VARCHAR,
+
+    irr_percentage NUMERIC,
+
+    image_url TEXT,
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+ALTER TABLE tbl_real_estate_investments
+ADD CONSTRAINT unique_project_name UNIQUE (project_name);

@@ -1,22 +1,13 @@
 import express from "express";
 import { authenticateToken } from "../../../middleware/authMiddleware.js";
 import { requireUnlistedAdmin } from "../../../middleware/roleMiddleware.js";
-
 // Dashboard
 import adminDashboard from "../../controllers/adminController/adminDashboard.controller.js";
-
-// // Companies
-// import { getAllCompanies,addCompany, updateCompany,deleteCompany,} from "../../controllers/adminController/adminCompany.controller.js";
-
 // Users
 import { getAllUsers, addUser, updateUser, deleteUser } from "../../controllers/adminController/adminUsers.controller.js";
-
-
 // Transactions
 import { getAllTransactions, getPendingTransactions, approveTransaction, rejectTransaction, addTransaction, } from "../../controllers/adminController/adminTransactions.controller.js";
-
 import { getAllShares, addShare, updateShare, deleteShare, uploadSharesWithHistory, getSharePriceGraph } from "../../controllers/adminController/adminShares.controller.js";
-
 // User Portfolio
 import { getUserPortfolio } from "../../controllers/adminController/adminUserPortfolio.controller.js";
 
@@ -26,10 +17,21 @@ import { getDematAccount } from "../../controllers/userController/demat.js"
 // PMS Admin
 import { uploadPMSFunds, getAllFunds, deleteFund } from '../../controllers/adminController/products/investments/pms/pmsAdmin.controller.js';
 
+import {uploadRealEstate,updateRealEstate,deleteRealEstate} from "../../controllers/adminController/products/investments/realestate/realestatecontroller.js";
+import { uploadBondsCSV,deleteBond,updateBond} from "../../controllers/adminController/products/investments/bonds/bondAdminController.js";
+import { getAllBonds } from "../../../products/controller/investments/bonds/bondController.js";
+
+import { uploadFDPlans } from "../../controllers/adminController/products/investments/FD/fdUpload.controller.js";
+import { getAdminFDPlans } from "../../controllers/adminController/products/investments/FD/fdGetPlan.controller.js";
+import { deleteFDPlan } from "../../controllers/adminController/products/investments/FD/fdDelete.controller.js";
+import { updateFDPlan } from "../../controllers/adminController/products/investments/FD/fdUpdate.controller.js";
+import { uploadAIFFunds, deleteFund as deleteAIFFund} from '../../controllers/adminController/products/investments/aif/aifAdmin.controller.js';
+import { getAllAIFFunds } from "../../../products/controller/investments/aif/aifController.js";
+import upload from "../../../config/multer.js";
+import { getAllMeetings,getMeetingById ,updateMeeting,updateMeetingStatus ,deleteMeeting } from "../../controllers/adminController/products/investments/nps/adminMeeting.controller.js";
+import { uploadNCDsCSV, deleteNCD, updateNCD } from "../../controllers/adminController/products/investments/ncd/ncdAdminController.js";
 
 const router = express.Router();
-
-
 /* ===========================
    DASHBOARD
 =========================== */
@@ -71,27 +73,62 @@ router.get("/shares", getAllShares);
 router.post("/shares/add", authenticateToken, requireUnlistedAdmin, addShare);
 router.put("/shares/update/:id", authenticateToken, requireUnlistedAdmin, updateShare);
 router.delete("/shares/delete/:id", authenticateToken, requireUnlistedAdmin, deleteShare);
-
 router.post("/shares/uploadSharesWithHistory", authenticateToken, requireUnlistedAdmin, uploadSharesWithHistory);
-
 router.get("/shares/:share_id/graph", getSharePriceGraph);
-
-
 // =========================== USER PORTFOLIO ===========================
 router.get("/user/portfolio", authenticateToken, requireUnlistedAdmin, getUserPortfolio);
-
 //   =========================== PMS FUNDS (Admin) ===========================
-router.get("/pms/funds", authenticateToken, requireUnlistedAdmin, getAllFunds);
+router.get("/pms/funds",  getAllFunds);
 router.post("/pms/upload", authenticateToken, requireUnlistedAdmin, uploadPMSFunds);
 router.delete("/pms/:id", authenticateToken, requireUnlistedAdmin, deleteFund);
-
+// =========================== Real estate file uploading  ===========================
+router.post("/real-estate", authenticateToken,
+   requireUnlistedAdmin, uploadRealEstate);
+   router.post("/real-estate", uploadRealEstate);
+router.put("/real-estate/:id", authenticateToken, requireUnlistedAdmin, updateRealEstate);
+router.delete("/real-estate/:id", authenticateToken, requireUnlistedAdmin, deleteRealEstate);
 router.get("/user/demat/:userId", authenticateToken, requireUnlistedAdmin, getDematAccount);
-
-router.post('/enquiries', createEnquiry);
-
+// router.post('/enquiries', createEnquiry);
 router.get("/enquiries", requireUnlistedAdmin, getAllEnquiries);
-
-
+/* ===========================
+   BONDS
+=========================== */
+router.get("/bonds/all", authenticateToken, requireUnlistedAdmin, getAllBonds);
+router.post("/bonds/upload", authenticateToken, requireUnlistedAdmin, upload.single("file"), uploadBondsCSV);
+router.delete("/bonds/delete/:bond_id", authenticateToken, requireUnlistedAdmin, deleteBond);
+router.put("/bonds/update/:bond_id", authenticateToken, requireUnlistedAdmin, updateBond);
+/*=============================
+FD admin dashboard route
+=============================*/
+//1.upload
+router.post("/fd/upload", authenticateToken, requireUnlistedAdmin, upload.single("file"), uploadFDPlans);
+//2.delete
+router.delete("/fd/delete/:id", authenticateToken, requireUnlistedAdmin, deleteFDPlan);
+//3.Get
+router.get("/fd/plans", authenticateToken, requireUnlistedAdmin, getAdminFDPlans);
+//4.Update
+router.put("/fd/update/:id", authenticateToken, requireUnlistedAdmin, updateFDPlan);
+// AIF FUNDS (Admin)
+router.get("/aif/funds", getAllFunds);
+router.post("/aif/upload", authenticateToken, requireUnlistedAdmin, uploadAIFFunds);
+router.delete("/aif/:id", authenticateToken, requireUnlistedAdmin, deleteAIFFund);
+/* ===========================
+   NPS Admin routes
+=========================== */
+// 1. Get all meetings
+router.get("/nps/meetings", authenticateToken, requireUnlistedAdmin,  getAllMeetings);
+// 2. Get single meeting
+router.get("/nps/meetings/:id", authenticateToken, requireUnlistedAdmin, getMeetingById);
+// 3. Update meeting (reschedule etc)
+router.put("/nps/meetings/:id", authenticateToken,updateMeeting);
+// 4. Update status
+router.put("/nps/meetings/:id/status", authenticateToken, requireUnlistedAdmin, updateMeetingStatus);
+// 5. Delete meeting
+router.delete("/nps/meetings/:id", authenticateToken, requireUnlistedAdmin, deleteMeeting);
+// NCD FUNDS (Admin)
+router.post("/ncd/upload", authenticateToken, requireUnlistedAdmin, upload.single("file"), uploadNCDsCSV);
+router.put("/ncd/update/:id", authenticateToken, requireUnlistedAdmin, updateNCD);
+router.delete("/ncd/delete/:id", authenticateToken, requireUnlistedAdmin, deleteNCD);
 // ===========================LOGOUT ===========================
 router.post("/logout", authenticateToken, requireUnlistedAdmin, (req, res) => {
    res.json({
