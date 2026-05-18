@@ -52,10 +52,6 @@ export const uploadAIFFunds = async (req, res) => {
       const sheet = workbook.Sheets[workbook.SheetNames[0]];
       const rows = xlsx.utils.sheet_to_json(sheet, { raw: true });
       if (!rows.length) throw new Error("Excel file is empty");
-      console.log(
-        "📊 AIF Admin Upload — Detected Excel Headers:",
-        Object.keys(rows[0]),
-      );
       let processed = 0;
       let skipped = 0;
       for (const row of rows) {
