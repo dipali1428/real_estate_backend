@@ -5,7 +5,13 @@ export const addWishlist = async (req, res) => {
 
     const user_id = req.user?.id;
 
-    const { product_type, product_id, product_name } = req.body;
+    let { product_type, product_id, product_name } = req.body;
+
+    // Ensure product_id is an integer for database queries
+    const pid = parseInt(product_id);
+    if (isNaN(pid) && product_type !== 'mutual_fund') {
+      console.warn(`[Wishlist] Received non-numeric product_id: ${product_id} for type: ${product_type}`);
+    }
 
     // ================= CHECK EXISTING =================
     const existing = await pool.query(
@@ -66,10 +72,10 @@ export const addWishlist = async (req, res) => {
     }
 
     // ================= BONDS =================
-  // ================= BONDS =================
-else if (product_type === "bonds") {
-  const bondResult = await pool.query(
-    `
+    // ================= BONDS =================
+    else if (product_type === "bonds") {
+      const bondResult = await pool.query(
+        `
     SELECT 
       id,
       company AS product_name,
@@ -80,26 +86,63 @@ else if (product_type === "bonds") {
     FROM tbl_bonds
     WHERE id = $1
     `,
-    [product_id]
-  );
+        [product_id]
+      );
 
-  const bond = bondResult.rows[0];
+      const bond = bondResult.rows[0];
 
-  if (bond) {
-    product = {
-      product_name: bond.product_name,
+      if (bond) {
+        product = {
+          product_name: bond.product_name,
 
-      // send only required fields
-      min_investment: bond.min_investment,
-      coupon: bond.coupon,
-      yield_percentage: bond.yield_percentage,
-      rating: bond.rating,
-    };
-  }
-}
+          // send only required fields
+          min_investment: bond.min_investment,
+          coupon: bond.coupon,
+          yield_percentage: bond.yield_percentage,
+          rating: bond.rating,
+        };
+      }
+    }
+    // ================= NCD =================
+    else if (product_type === "ncd") {
+      const ncdResult = await pool.query(
+        `
+    SELECT 
+      id,
+      issuer AS product_name,
+      title,
+      isin,
+      interest,
+      tenure,
+      rating,
+      min_invest
+    FROM tbl_ncds
+    WHERE id = $1
+    `,
+        [pid]
+      );
+
+      const ncd = ncdResult.rows[0];
+
+      if (ncd) {
+        product = {
+          id: ncd.id,
+          product_name: ncd.product_name,
+          title: ncd.title,
+          isin: ncd.isin,
+          interest: ncd.interest,
+          tenure: ncd.tenure,
+          rating: ncd.rating,
+          min_invest: ncd.min_invest,
+          // Normalize for frontend
+          min_investment: ncd.min_invest,
+          yield_percentage: ncd.interest,
+        };
+      }
+    }
 
     // ================= FD =================
-   else if (product_type === "fd") {
+    else if (product_type === "fd") {
       const {
         category, Short_Term, Medium_Term, Long_Term, Mega_Term,
         Special_Offer, best_rate, one_year_rate, senior_citizen_rate, senior_rate
@@ -213,7 +256,59 @@ else if (product_type === "bonds") {
         };
       }
     }
+    else if (product_type === "pms") {
+      const fundResult = await pool.query("SELECT * FROM tbl_pms_funds WHERE id = $1", [product_id]);
+      if (fundResult.rows.length > 0) {
+        product = fundResult.rows[0];
+      } else {
+        // Fallback for manual adds
+        const pData = req.body.product_data || {};
+        product = {
+          product_name: product_name || "PMS Fund",
+          product_id: product_id,
+          category: req.body.category || pData.category || null,
+          returns: req.body.returns || pData.returns || null,
+          min_investment: req.body.min_investment || pData.min_investment || pData.minInvestment || null,
+          risk_level: req.body.risk_level || pData.risk_level || pData.risk || null,
+          color: pData.color || null,
+          is_fallback: true,
+        };
+      }
+    } else if (product_type === "aif") {
+      try {
+        const fundResult = await pool.query(
+          "SELECT * FROM aif_funds WHERE id = $1",
+          [product_id]
+        );
 
+        if (fundResult.rows.length > 0) {
+          product = fundResult.rows[0];
+        } else {
+          const pData = req.body.product_data || {};
+
+          product = {
+            product_name: product_name || "AIF Fund",
+            product_id: product_id,
+            category: req.body.category || pData.category || null,
+            returns: req.body.returns || pData.returns || null,
+            min_investment:
+              req.body.min_investment ||
+              pData.min_investment ||
+              pData.minInvestment ||
+              null,
+            risk_level:
+              req.body.risk_level ||
+              pData.risk_level ||
+              pData.risk ||
+              null,
+            color: pData.color || null,
+            is_fallback: true,
+          };
+        }
+      } catch (error) {
+        console.error("AIF wishlist error:", error.message);
+      }
+    }
     // ================= PRODUCT NOT FOUND =================
     if (!product) {
 
@@ -242,8 +337,8 @@ else if (product_type === "bonds") {
       [
         user_id,
         product_type,
-        product_id,
-        product.shares_name || product.product_name,
+        pid,
+        product.shares_name || product.product_name || product.fund_name || product_name,
         JSON.stringify(product),
       ]
     );
@@ -255,7 +350,7 @@ else if (product_type === "bonds") {
       data: result.rows[0],
     });
   } catch (error) {
-    console.error("❌ ERROR in addWishlist");
+    console.error("ERROR in addWishlist");
     console.error("Message:", error.message);
     console.error("Stack:", error.stack);
 
