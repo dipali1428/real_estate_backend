@@ -1,13 +1,14 @@
 import pool from '../../../../config/db.js';
 import { Resend } from 'resend';
-
 import dotenv from 'dotenv';
-dotenv.config();
 
+dotenv.config();
 const resend = new Resend(process.env.RESEND_API_KEY);
 
-// GET All PMS Funds
-export const getAllFunds = async (req, res) => {
+/**
+ * GET All PMS Funds
+ */
+export const getAllPMSFunds = async (req, res) => {
     try {
         const { rows } = await pool.query('SELECT * FROM tbl_pms_funds ORDER BY fund_name ASC');
         res.json(rows);
@@ -17,11 +18,16 @@ export const getAllFunds = async (req, res) => {
     }
 };
 
-
-// SCHEDULE PMS Meeting & Send Email
-export const scheduleMeeting = async (req, res) => {
+/**
+ * SCHEDULE PMS Meeting & Send Email
+ */
+export const schedulePMSMeeting = async (req, res) => {
     try {
-        const { pms_fund_id, pms_fund_name, meeting_time, user_details } = req.body;
+        const { pms_fund_id, pms_fund_name, meeting_time, user_details } = req.body || {};
+        
+        if (!pms_fund_id) {
+             return res.status(400).json({ success: false, message: "Missing pms_fund_id in request body" });
+        }
         const userId = req.user?.id; // Assuming authenticateToken middleware is used
 
         if (!userId) {
@@ -125,14 +131,44 @@ export const scheduleMeeting = async (req, res) => {
                 console.error("Resend Meeting Email Error:", emailErr);
             }
         }
+
         res.status(201).json({
             success: true,
             message: "Meeting scheduled successfully",
             data: meeting
         });
-        
+
     } catch (err) {
         console.error('SCHEDULE MEETING ERROR:', err);
-        res.status(500).json({ success: false, message: 'Failed to schedule meeting' });
+        res.status(500).json({ 
+            success: false, 
+            message: 'Failed to schedule meeting',
+            details: err.message
+        });
+    }
+};
+
+/**
+ * Get the status of a PMS meeting
+ * GET /api/products/investments/pms/meetings/status/:id
+ */
+export const getPMSMeetingStatus = async (req, res) => {
+    const { id } = req.params;
+
+    try {
+        const query = "SELECT * FROM tbl_pms_meetings WHERE id = $1";
+        const result = await pool.query(query, [id]);
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: "Meeting not found" });
+        }
+
+        res.json(result.rows[0]);
+    } catch (error) {
+        console.error("Error fetching meeting status:", error);
+        res.status(500).json({ 
+            error: "Failed to fetch meeting status", 
+            details: error.message 
+        });
     }
 };

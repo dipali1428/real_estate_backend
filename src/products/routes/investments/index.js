@@ -7,7 +7,7 @@ import bondRoutes from "./bonds/bondRoutes.js"
 import realEstateRoutes from './realestate/realestateRoutes.js';
 import meetingRoutes from "./nps/meetingRoutes.js";
 import ncdRoutes from "./ncd/ncdRoutes.js";
-
+import aifRoutes from "./aif/aifRoutes.js";
 const router = express.Router();
 
 router.use("/mutual-funds", mfRoutes);
@@ -17,6 +17,6 @@ router.use("/bonds",bondRoutes);
 router.use("/realestate", realEstateRoutes);
 router.use('/npsMeetings', meetingRoutes);
 router.use("/ncd", ncdRoutes);
-
+router.use("/aif", aifRoutes);
 
 export default router;

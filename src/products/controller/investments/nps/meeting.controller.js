@@ -86,7 +86,7 @@ export const createMeeting = async (req, res) => {
             await resend.emails.send({
                 from: "Infinity Arthvishva <no-reply@infinityarthvishva.com>",
                 to: email,
-                cc: "shitolerutuja198@gmail.com",
+                cc: "info@infinityarthvishva.com",
                 subject: `NPS Meeting Scheduled: ${topic} - Infinity Arthvishva`,
                 html: `
                 <div style="font-family: Arial, sans-serif; background-color: #f9f9f9; padding: 20px;">
