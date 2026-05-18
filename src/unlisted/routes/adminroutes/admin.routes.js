@@ -30,13 +30,13 @@ import { getAIFFunds } from "../../../products/controller/investments/aif/aifCon
 import upload from "../../../config/multer.js";
 import { getAllMeetings,getMeetingById ,updateMeeting,updateMeetingStatus ,deleteMeeting } from "../../controllers/adminController/products/investments/nps/adminMeeting.controller.js";
 import { uploadNCDsCSV, deleteNCD, updateNCD } from "../../controllers/adminController/products/investments/ncd/ncdAdminController.js";
-import { getAllTickets } from "../../controllers/adminController/customersupport/getAllTickets.js";
-import { getTicketDetails } from "../../controllers/adminController/customersupport/getTicketDetails.js";
-import { replyTicket } from "../../controllers/adminController/customersupport/replyTicket.js";
-import { updateTicketStatus } from "../../controllers/adminController/customersupport/updateTicketStatus.js";
-import { assignTicket } from "../../controllers/adminController/customersupport/assignTicket.js";
-import { closeTicket } from "../../controllers/adminController/customersupport/closeTicket.js";
-import { getTicketStats } from "../../controllers/adminController/customersupport/getTicketStats.js";
+// import { getAllTickets } from "../../controllers/adminController/customersupport/getAllTickets.js";
+// import { getTicketDetails } from "../../controllers/adminController/customersupport/getTicketDetails.js";
+// import { replyTicket } from "../../controllers/adminController/customersupport/";
+// import { updateTicketStatus } from "../../controllers/adminController/customersupport/updateTicketStatus.js";
+// import { assignTicket } from "../../controllers/adminController/customersupport/assignTicket.js";
+// import { closeTicket } from "../../controllers/adminController/customersupport/closeTicket.js";
+// import { getTicketStats } from "../../controllers/adminController/customersupport/getTicketStats.js";
 
 const router = express.Router();
 /* ===========================
@@ -147,19 +147,19 @@ router.post("/ncd/upload", authenticateToken, requireUnlistedAdmin, upload.singl
 router.put("/ncd/update/:id", authenticateToken, requireUnlistedAdmin, updateNCD);
 router.delete("/ncd/delete/:id", authenticateToken, requireUnlistedAdmin, deleteNCD);
 // Get All Tickets
-router.get("/tickets",getAllTickets);
+// router.get("/tickets",getAllTickets);
 // Get Single Ticket Details
-router.get("/tickets/:ticket_id",getTicketDetails);
+// router.get("/tickets/:ticket_id",getTicketDetails);
 // Reply To Ticket
-router.post( "/tickets/reply",replyTicket);
-// Update Ticket Status
-router.patch( "/tickets/status",updateTicketStatus);
-// Assign Ticket
-router.patch("/tickets/assign",assignTicket);
-// CloseTicket
-router.patch("/tickets/close",closeTicket);
-// Ticket Dashboard Stats
-router.get("/tickets/stats",getTicketStats);
+// router.post( "/tickets/reply",replyTicket);
+// // Update Ticket Status
+// router.patch( "/tickets/status",updateTicketStatus);
+// // Assign Ticket
+// router.patch("/tickets/assign",assignTicket);
+// // CloseTicket
+// router.patch("/tickets/close",closeTicket);
+// // Ticket Dashboard Stats
+// router.get("/tickets/stats",getTicketStats);
 // ===========================LOGOUT ===========================
 router.post("/logout", authenticateToken, requireUnlistedAdmin, (req, res) => {
    res.json({
