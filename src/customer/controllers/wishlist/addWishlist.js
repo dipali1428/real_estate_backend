@@ -349,14 +349,12 @@ export const addWishlist = async (req, res) => {
       message: "Added to wishlist successfully",
       data: result.rows[0],
     });
-  } catch (error) {
-    console.error("ERROR in addWishlist");
-    console.error("Message:", error.message);
-    console.error("Stack:", error.stack);
+ } catch (error) {
+  console.error("Add Wishlist Error:", error.message);
 
-    res.status(500).json({
-      success: false,
-      message: "Failed to add wishlist",
-    });
-  }
+  res.status(500).json({
+    success: false,
+    message: "Failed to add wishlist",
+  });
+}
 };
