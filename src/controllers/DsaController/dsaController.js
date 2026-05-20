@@ -3106,12 +3106,12 @@ export const createPaymentOrder = async (req, res) => {
     const amount = 590;
 
     // 🔹 GET USER PHONE
-    const userData = await pool.query(
-      `SELECT mobile FROM tbl_registeredusers WHERE id = $1`,
-      [userId]
-    );
+    // const userData = await pool.query(
+    //   `SELECT mobile FROM tbl_registeredusers WHERE id = $1`,
+    //   [userId]
+    // );
 
-    const userPhone = userData.rows[0]?.mobile;
+    // const userPhone = userData.rows[0]?.mobile;
 
     // 🔹 CHECK EXISTING PAYMENT
     const existingPayment = await pool.query(
