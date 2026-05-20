@@ -1,6 +1,6 @@
 import express from "express";
 
-import { requireDsa, requireDsaAndCustomer, requireDsaAndRMAndBranch } from "../../middleware/roleMiddleware.js";
+import { requireDsa, requireDsaAndCustomer, requireDsaAndBranchAndCustomer, requireDsaAndBranch } from "../../middleware/roleMiddleware.js";
 import { authenticateToken } from "../../middleware/authMiddleware.js";
 
 import { uploadProfileImageMiddleware } from "../../middleware/uploadAndCompress.js";
@@ -12,19 +12,19 @@ const router = express.Router();
 router.get("/refresh-token", authenticateToken, refreshToken);
 
 // Get Profile & kyc status
-router.get("/profile", authenticateToken, requireDsaAndCustomer, getProfile);
-router.get("/profile/kyc-status", authenticateToken, requireDsaAndCustomer, getKycStatus);
-router.put("/profile", authenticateToken, requireDsa, updateProfile);
-router.put("/profile/image", authenticateToken, requireDsaAndCustomer, uploadProfileImageMiddleware, updateProfileImage);
+router.get("/profile", authenticateToken, requireDsaAndBranchAndCustomer, getProfile);
+router.get("/profile/kyc-status", authenticateToken, requireDsaAndBranchAndCustomer, getKycStatus);
+router.put("/profile", authenticateToken, requireDsaAndBranchAndCustomer, updateProfile);
+router.put("/profile/image", authenticateToken, requireDsaAndBranchAndCustomer, uploadProfileImageMiddleware, updateProfileImage);
 
 // Generate Referral Code & Get Referral User
-router.get("/profile/share-referral", authenticateToken, requireDsaAndRMAndBranch, getReferralCode);
-router.get("/profile/get-referral-user", authenticateToken, requireDsa, getMyReferrals);
+router.get("/profile/share-referral", authenticateToken, getReferralCode);
+router.get("/profile/get-referral-user", authenticateToken, getMyReferrals);
 
 // Create Agreement
-router.post("/profile/create-agreement", authenticateToken, requireDsa, createAgreement);
+router.post("/profile/create-agreement", authenticateToken, requireDsaAndBranch, createAgreement);
 
 // Validate Coupon
-router.post("/profile/validate-coupon", authenticateToken, requireDsa, validateCoupon);
+router.post("/profile/validate-coupon", authenticateToken, requireDsaAndBranch, validateCoupon);
 
 export default router;

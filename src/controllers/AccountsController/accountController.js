@@ -221,6 +221,7 @@ export const getCompletedDetailLeads = async (req, res) => {
         dl.invoice_date,
         dl.policy_number,
         dl.lead_status,
+        dl.final_lead_confirm_status,
         dl.created_at,
         
         -- DSA INFO
@@ -299,13 +300,6 @@ export const getCompletedDetailLeads = async (req, res) => {
 // 🔹 GET COMPLETED REFERRAL LEADS (ACCOUNTS ONLY)
 export const getCompletedReferralLeads = async (req, res) => {
   try {
-    const userRole = req.user?.role;
-    if (userRole !== "ACCOUNTS") {
-      return res.status(403).json({
-        success: false,
-        message: "Access denied. Accounts only.",
-      });
-    }
 
     let { page = 1, limit = 20, search = "" } = req.query;
     page = Number(page);
@@ -342,6 +336,7 @@ export const getCompletedReferralLeads = async (req, res) => {
         rl.notes,
         rl.rejection_note,
         rl.referral_lead_status,
+        rl.final_lead_confirm_status,
         rl.created_at,
         
         -- DSA INFO
@@ -413,6 +408,126 @@ export const getCompletedReferralLeads = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Server error while fetching completed referral leads.",
+    });
+  }
+};
+
+// 🔹 UPDATE final_lead_confirm_status STATUS FOR DETAIL LEAD (ACCOUNTS ONLY)
+export const updateDetailLeadConfirmStatus = async (req, res) => {
+  try {
+    const userRole = req.user?.role;
+
+    if (userRole !== "ACCOUNTS") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied. Accounts only.",
+      });
+    }
+
+    const { leadId } = req.params;
+    const { final_lead_confirm_status } = req.body;
+
+    if (typeof final_lead_confirm_status !== "boolean") {
+      return res.status(400).json({
+        success: false,
+        message: "Final Confirm Status must be a boolean value.",
+      });
+    }
+
+    // Check if lead exists and is completed
+    const checkQuery = `
+      SELECT id, lead_status, final_lead_confirm_status
+      FROM tbl_detail_leads
+      WHERE id = $1 AND lead_status = 'COMPLETED'
+    `;
+    const checkResult = await pool.query(checkQuery, [leadId]);
+
+    if (checkResult.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Completed detail lead not found.",
+      });
+    }
+
+    // Update the final_lead_confirm_status status
+    const updateQuery = `
+      UPDATE tbl_detail_leads
+      SET final_lead_confirm_status = $1
+      WHERE id = $2
+      RETURNING id, detail_lead_id, lead_name, final_lead_confirm_status
+    `;
+    const updateResult = await pool.query(updateQuery, [final_lead_confirm_status, leadId]);
+
+    return res.status(200).json({
+      success: true,
+      message: `Lead confirmation status updated to ${final_lead_confirm_status ? 'confirmed' : 'unconfirmed'}.`,
+      data: updateResult.rows[0],
+    });
+  } catch (error) {
+    console.error("Update Detail Lead Confirm Status Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Server error while updating lead confirmation status.",
+    });
+  }
+};
+
+// 🔹 UPDATE final_lead_confirm_status STATUS FOR REFERRAL LEAD (ACCOUNTS ONLY)
+export const updateReferralLeadConfirmStatus = async (req, res) => {
+  try {
+    const userRole = req.user?.role;
+
+    if (userRole !== "ACCOUNTS") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied. Accounts only.",
+      });
+    }
+
+    const { leadId } = req.params;
+    const { final_lead_confirm_status } = req.body;
+
+    if (typeof final_lead_confirm_status !== "boolean") {
+      return res.status(400).json({
+        success: false,
+        message: "Final Confirm Lead Status must be a boolean value.",
+      });
+    }
+
+    // Check if lead exists and is completed
+    const checkQuery = `
+      SELECT id, referral_lead_status, final_lead_confirm_status
+      FROM tbl_referral_leads
+      WHERE id = $1 AND referral_lead_status = 'COMPLETED'
+    `;
+    const checkResult = await pool.query(checkQuery, [leadId]);
+
+    if (checkResult.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Completed referral lead not found.",
+      });
+    }
+
+    // Update the final_lead_confirm_status status
+    const updateQuery = `
+      UPDATE tbl_referral_leads
+      SET final_lead_confirm_status = $1
+      WHERE id = $2
+      RETURNING id, ref_id, lead_name, final_lead_confirm_status
+    `;
+    const updateResult = await pool.query(updateQuery, [final_lead_confirm_status, leadId]);
+
+    return res.status(200).json({
+      success: true,
+      message: `Lead confirmation status updated to ${final_lead_confirm_status ? 'confirmed' : 'unconfirmed'}.`,
+      data: updateResult.rows[0],
+    });
+  } catch (error) {
+    console.error("Update Referral Lead Confirm Status Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Server error while updating lead confirmation status.",
     });
   }
 };

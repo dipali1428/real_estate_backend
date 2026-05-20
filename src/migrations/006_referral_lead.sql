@@ -16,5 +16,10 @@ CREATE TABLE
         assigned_rm_id INT REFERENCES tbl_registeredusers (id),
         referral_lead_status VARCHAR(30) DEFAULT 'SUBMITTED',
         rejection_note TEXT,
-        branch_id INT REFERENCES tbl_branches(id)
+        branch_id INT REFERENCES tbl_branches (id),
+        final_lead_confirm_status BOOLEAN DEFAULT false,
+        referral_lead_payout_percent NUMERIC(5, 2) DEFAULT 0.50
     );
+
+ALTER TABLE tbl_referral_leads
+ADD COLUMN referral_lead_payout_percent NUMERIC(5, 2) DEFAULT 0.50;

@@ -1,13 +1,17 @@
 import axios from "axios";
+import crypto from "crypto";
 import pool from "../../config/db.js";
 import { s3 } from "../../config/s3.js";
+import razorpay from "../../config/razorpay.js";
+
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
+
 import { Resend } from "resend";
 import { getFinancialYear } from "../../utils/generateFinancialYear.js";
 import { getSubCategoryPrefix } from "../../utils/generateFinancialYear.js";
-// import { sendPushToUser } from "../../services/notificationService.js"
 import { generateReferralCode } from "../../utils/referral.js";
+// import { sendPushToUser } from "../../services/notificationService.js"
 
 const otpStore = new Map();
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -33,7 +37,7 @@ export const getProfile = async (req, res) => {
       SELECT * FROM tbl_partnership_partners WHERE user_id = $1`;
 
     const query2 = `SELECT * FROM tbl_dsa_kyc WHERE user_id = $1`;
-    const query3 = `SELECT status FROM tbl_dsa_agreements WHERE user_id = $1`;
+    const query3 = `SELECT status, payment_method FROM tbl_dsa_agreements WHERE user_id = $1 ORDER BY id DESC LIMIT 1`;
 
     const { rows } = await pool.query(query, [userId]);
     const kycDetails = await pool.query(query2, [userId]);
@@ -48,6 +52,7 @@ export const getProfile = async (req, res) => {
       user: rows[0],
       kycDetails: kycDetails.rows[0] || null,
       agreementStatus: agreementStatus.rows[0]?.status || null,
+      paymentMethod: agreementStatus.rows[0]?.payment_method || null,
       firmdata: partnershipdata.rows || null,
     });
   } catch (err) {
@@ -66,16 +71,17 @@ export const getKycStatus = async (req, res) => {
 
     const kycStatus = `SELECT kyc_completed FROM tbl_dsa_kyc WHERE user_id = $1`;
     const userDetail = `SELECT name, email FROM tbl_registeredusers WHERE id = $1`;
-    const agreementDetail = `SELECT status FROM tbl_dsa_agreements WHERE user_id = $1`;
+    const agreementDetail = `SELECT status, external_uuid FROM tbl_dsa_agreements WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`;
 
     const userDetails = await pool.query(userDetail, [userId]);
     const { rows } = await pool.query(kycStatus, [userId]);
     const agreementStatus = await pool.query(agreementDetail, [userId]);
 
-    const { name, email } = userDetails.rows[0];
-
-    if (rows.length === 0)
+    if (userDetails.rows.length === 0 || rows.length === 0)
       return res.status(404).json({ message: "User not found." });
+
+    const { name, email } = userDetails.rows[0];
+    const activeAgreement = agreementStatus.rows.find(row => row.payment_method !== null) || agreementStatus.rows[0];
 
     return res.status(200).json({
       message: "KYC status fetched successfully.",
@@ -83,6 +89,7 @@ export const getKycStatus = async (req, res) => {
       name: name,
       email: email,
       agreementStatus: agreementStatus.rows[0]?.status || null,
+      request_uuid: agreementStatus.rows[0]?.external_uuid || null,
     });
   } catch (err) {
     console.error("KYC Status Error:", err);
@@ -548,6 +555,7 @@ export const createDetailLead = async (req, res) => {
       client,
       meta = {},
       form_data,
+      dsa_id,
     } = req.body;
 
     // 🔴 MINIMAL VALIDATION (DO NOT OVERVALIDATE)
@@ -604,14 +612,72 @@ export const createDetailLead = async (req, res) => {
       });
     }
 
-    // 1️⃣ Referral RM (DSA only)
+    //? No Need 1️⃣ Referral RM (DSA only)
+    // let referralRMId = null;
+    // if (role === "DSA") {
+    //   const dsaRes = await pool.query(
+    //     `SELECT referred_by_rm FROM tbl_registeredusers WHERE id = $1`,
+    //     [userId],
+    //   );
+    //   referralRMId = dsaRes.rows[0]?.referred_by_rm || null;
+    // }
+
+    let actualDsaId = null;
     let referralRMId = null;
-    if (role === "DSA") {
-      const dsaRes = await pool.query(
-        `SELECT referred_by_rm FROM tbl_registeredusers WHERE id = $1`,
-        [userId],
+
+    // ✅ CASE 1: DSA creates own lead
+    if (role === "DSA" || role === "CUSTOMER") {
+      actualDsaId = userId;
+
+      const dsaRes = await pool.query(`
+    SELECT referred_by_rm
+    FROM tbl_registeredusers
+    WHERE id = $1
+    `,
+        [userId]
       );
+
       referralRMId = dsaRes.rows[0]?.referred_by_rm || null;
+    }
+
+    // ✅ CASE 2: RM creates on behalf of DSA
+    else if (role === "RM") {
+
+      if (!dsa_id) {
+        return res.status(400).json({
+          success: false,
+          message: "DSA ID is required",
+        });
+      }
+
+      // Verify DSA belongs to RM
+      const dsaCheck = await pool.query(`
+    SELECT id, referred_by_rm, branch_id
+    FROM tbl_registeredusers
+    WHERE id = $1
+      AND role = 'DSA'
+      AND referred_by_rm = $2
+    `,
+        [dsa_id, userId]
+      );
+
+      if (dsaCheck.rows.length === 0) {
+        return res.status(403).json({
+          success: false,
+          message: "Invalid DSA selection",
+        });
+      }
+
+      actualDsaId = dsa_id;
+      referralRMId = userId;
+    }
+    // ✅ CASE 3: CUSTOMER creates directly
+    else if (role === "BRANCH") {
+      if (dsa_id) {
+        actualDsaId = dsa_id;
+      } else {
+        actualDsaId = userId;
+      }
     }
 
     // 2️⃣ Assign RM
@@ -645,14 +711,11 @@ export const createDetailLead = async (req, res) => {
     }
 
     // 4️⃣ Department Head
-    const deptHeadRes = await pool.query(
-      `
-      SELECT id
-      FROM tbl_registeredusers
+    const deptHeadRes = await pool.query(`
+      SELECT id FROM tbl_registeredusers
       WHERE role = 'DEPARTMENTHEAD'
         AND department = $1
-      LIMIT 1
-      `,
+      LIMIT 1`,
       [department],
     );
 
@@ -663,28 +726,43 @@ export const createDetailLead = async (req, res) => {
     const prefix = getSubCategoryPrefix(sub_category);
     const likePattern = `${prefix}/${fy}/%`;
 
-    const seqRes = await pool.query(`
-  SELECT COALESCE(
+    const seqRes = await pool.query(`SELECT COALESCE(
     MAX(
       CAST(SPLIT_PART(detail_lead_id, '/', 3) AS INTEGER)
     ), 0
   ) + 1 AS seq
   FROM tbl_detail_leads
   WHERE sub_category = $1
-  AND detail_lead_id LIKE $2
-  `,
+  AND detail_lead_id LIKE $2`,
       [sub_category, likePattern],
     );
 
     const seq = String(seqRes.rows[0].seq).padStart(4, "0");
     const detailLeadId = `${prefix}/${fy}/${seq}`;
 
-    // get branch of DSA
-    const branch = await pool.query(
-      "SELECT branch_id FROM tbl_registeredusers WHERE id = $1 LIMIT 1",
-      [userId]
-    );
-    const branchId = branch.rows[0].branch_id;
+    //? No Need get branch of DSA
+    // const branch = await pool.query(
+    //   "SELECT branch_id FROM tbl_registeredusers WHERE id = $1 LIMIT 1",
+    //   [userId]
+    // );
+
+    // const branch = await pool.query(`SELECT branch_id FROM tbl_registeredusers WHERE id = $1 LIMIT 1`, [actualDsaId]);
+
+    // const branchId = branch.rows[0].branch_id;
+
+    let branchId = null;
+
+    if (actualDsaId) {
+      const branch = await pool.query(`
+    SELECT branch_id
+    FROM tbl_registeredusers
+    WHERE id = $1
+    LIMIT 1`,
+        [actualDsaId]
+      );
+      branchId = branch.rows[0]?.branch_id || null;
+    }
+
 
     // 6️⃣ INSERT (RAW DATA STORED AS-IS)
     const leadInsert = await pool.query(
@@ -703,12 +781,14 @@ export const createDetailLead = async (req, res) => {
     status,
     is_self_login,
     form_data,
-    branch_id)
-  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+    branch_id,
+    lead_created_by_id,
+    lead_created_by_role)
+  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
   RETURNING id`,
       [
         detailLeadId,
-        role === "DSA" ? userId : null,
+        actualDsaId,
         referralRMId,
         assignedRMId,
         departmentHeadId,
@@ -722,6 +802,8 @@ export const createDetailLead = async (req, res) => {
         meta.is_self_login ?? false,
         form_data,
         branchId,
+        userId,
+        role
       ],
     );
     const leadDbId = leadInsert.rows[0]?.id;
@@ -743,8 +825,7 @@ export const createDetailLead = async (req, res) => {
       [leadDbId],
     );
 
-    const rulesRes = await pool.query(
-      `
+    const rulesRes = await pool.query(`
     SELECT
       r.document_key,
       r.document_label,
@@ -1249,7 +1330,7 @@ export const verifyPanAndUpdateProfile = async (req, res) => {
     );
 
     const apiRes = response.data;
-    
+
     //? Updated this part
     const toISO = (dob) => {
       const clean = dob.replace(/\//g, "-");
@@ -2077,7 +2158,6 @@ export const verifyCompanyAndDirectors = async (req, res) => {
         timeout: 15000,
       }
     );
-    conosle.log("MCA API Response:", response.data);
 
     const apiRes = response.data;
 
@@ -2363,10 +2443,10 @@ export const createAgreement = async (req, res) => {
     if (payment_method === "PAY_DIRECTLY") {
       const paymentCheck = await pool.query(
         `SELECT * FROM tbl_dsa_payments 
-     WHERE user_id = $1 
-     AND status = 'PAID'
-     ORDER BY created_at DESC 
-     LIMIT 1`,
+       WHERE user_id = $1 
+       AND status = 'PAID'
+       ORDER BY created_at DESC 
+       LIMIT 1`,
         [userId]
       );
 
@@ -2517,9 +2597,7 @@ export const createAgreement = async (req, res) => {
       comp_indv_age_2: "-",
     };
 
-    // 🔹 PARTNERSHIP
-    // =====================================================
-
+    // 🔹 PARTNERSHIP =====================================================
     if (user.entity_type === "Non-Individual" && user.firm_type === "PARTNERSHIP") {
 
       // 🔹 Individual block should be "-"
@@ -2568,10 +2646,7 @@ export const createAgreement = async (req, res) => {
         ptnr_indv_age_2: p2.age ? String(p2.age) : "-",
       };
     }
-
-    // 🔹 COMPANY / LLP / PVT LTD
-    // =====================================================
-
+    // 🔹 COMPANY / LLP / PVT LTD =====================================================
     else if (user.entity_type === "Non-Individual" && ["LLP", "PVT"].includes(user.firm_type)) {
 
       // 🔹 Individual block should be "-"
@@ -3024,65 +3099,25 @@ export const downloadPayoutGrid = async (req, res) => {
   }
 };
 
-// Razor Pay Payment Integration
-// export const createPaymentOrder = async (req, res) => {
-//   try {
-//     const userId = req.user.id;
-
-//     const amount = 590;
-
-//     // prevent duplicate unpaid orders
-//     const existing = await pool.query(
-//       `SELECT * FROM tbl_dsa_payments 
-//        WHERE user_id = $1 AND status = 'CREATED'`,
-//       [userId]
-//     );
-
-//     if (existing.rows.length) {
-//       return res.json({
-//         orderId: existing.rows[0].razorpay_order_id,
-//         amount,
-//         key: process.env.RAZORPAY_KEY_ID,
-//       });
-//     }
-
-//     const order = await razorpay.orders.create({
-//       amount: amount * 100,
-//       currency: "INR",
-//       receipt: `user_${userId}_${Date.now()}`,
-//     });
-
-//     await pool.query(
-//       `INSERT INTO tbl_dsa_payments 
-//        (user_id, razorpay_order_id, amount, status)
-//        VALUES ($1, $2, $3, 'CREATED')`,
-//       [userId, order.id, amount]
-//     );
-
-//     res.json({
-//       orderId: order.id,
-//       key: process.env.RAZORPAY_KEY_ID,
-//       amount,
-//     });
-//   } catch (err) {
-//     res.status(500).json({ error: err.message });
-//   }
-// };
-
+// RazorPay Payment Integration
 export const createPaymentOrder = async (req, res) => {
   try {
     const userId = req.user.id;
     const amount = 590;
 
-    const userData = `select mobile from tbl_registeredusers where id = $1`;
-    const { rows } = await pool.query(userData, [userId]);
-    const userPhone = rows[0]?.mobile;
+    // 🔹 GET USER PHONE
+    const userData = await pool.query(
+      `SELECT mobile FROM tbl_registeredusers WHERE id = $1`,
+      [userId]
+    );
+
+    const userPhone = userData.rows[0]?.mobile;
 
     // 🔹 CHECK EXISTING PAYMENT
     const existingPayment = await pool.query(
-      `SELECT * FROM tbl_dsa_payments 
-       WHERE user_id = $1 
-       ORDER BY created_at DESC 
+      `SELECT * FROM tbl_dsa_payments
+       WHERE user_id = $1
+       ORDER BY created_at DESC
        LIMIT 1`,
       [userId]
     );
@@ -3090,103 +3125,378 @@ export const createPaymentOrder = async (req, res) => {
     if (existingPayment.rows.length) {
       const payment = existingPayment.rows[0];
 
-      // ✅ CASE 1: ALREADY PAID
+      // ✅ ALREADY PAID
       if (payment.status === "PAID") {
         return res.status(400).json({
-          message: "Payment already completed"
+          success: false,
+          message: "Payment already completed",
         });
       }
-
-      // ✅ CASE 2: CREATED → REUSE
-      if (payment.status === "CREATED") {
-        await pool.query(
-          `UPDATE tbl_dsa_payments
-           SET attempts = attempts + 1
-           WHERE id = $1`,
-          [payment.id]
-        );
-
-        return res.json({
-          order_id: payment.cf_order_id,
-          orderToken: payment.cf_order_token,
-        });
-      }
-      // ✅ CASE 3: FAILED → CREATE NEW ORDER
     }
 
-    const order_id = `order_${userId}_${Date.now()}`;
-
-    const response = await axios.post(
-      `${process.env.CASHFREE_BASE_URL}/orders`,
-      {
-        order_id: order_id,
-        order_amount: amount,
-        order_currency: "INR",
-        customer_details: {
-          customer_id: String(userId),
-          customer_email: req.user.email,
-          customer_phone: userPhone,
-        },
-      },
-      {
-        headers: {
-          "x-client-id": process.env.CASHFREE_APP_ID,
-          "x-client-secret": process.env.CASHFREE_SECRET_KEY,
-          "x-api-version": "2025-01-01",
-        },
-      }
+    // ✅ ALWAYS CLEAN OLD CREATED ORDERS
+    await pool.query(
+      `UPDATE tbl_dsa_payments
+   SET status = 'FAILED'
+   WHERE user_id = $1
+   AND status = 'CREATED'`,
+      [userId]
     );
 
-    // 3. Save to Database
+    // 🔹 CREATE RAZORPAY ORDER
+    const razorpayOrder = await razorpay.orders.create({
+      amount: amount * 100, // paisa
+      currency: "INR",
+      receipt: `receipt_${userId}_${Date.now()}`,
+      notes: {
+        user_id: String(userId),
+        module: "DSA_AGREEMENT_PAYMENT",
+      },
+    });
+
+    // 🔹 SAVE PAYMENT
     await pool.query(
       `INSERT INTO tbl_dsa_payments
-       (user_id, cf_order_id, cf_order_token, amount, status, attempts)
-       VALUES ($1,$2,$3,$4,'CREATED', 1)`,
-      [userId, order_id, response.data.payment_session_id, amount]
+      (
+        user_id,
+        cf_order_id,
+        amount,
+        currency,
+        status,
+        attempts,
+        payment_gateway,
+        metadata
+      )
+      VALUES ($1,$2,$3,$4,'CREATED',1,'RAZORPAY',$5)`,
+      [
+        userId,
+        razorpayOrder.id,
+        amount,
+        razorpayOrder.currency,
+        JSON.stringify({
+          razorpay_order: razorpayOrder,
+        }),
+      ]
     );
 
     return res.json({
-      order_id: order_id,
-      orderToken: response.data.payment_session_id,
+      success: true,
+      order_id: razorpayOrder.id,
+      amount,
+      currency: razorpayOrder.currency,
+      key: process.env.RAZORPAY_KEY_ID,
     });
 
   } catch (err) {
-    if (err.response) {
-      console.error("CASHFREE API ERROR:", err.response.data);
-      return res.status(err.response.status).json({
-        error: err.response.data.message || "Cashfree API Error"
-      });
-    }
-    return res.status(500).json({ error: err.message });
+    console.error("RAZORPAY CREATE ORDER ERROR:", err);
+    return res.status(500).json({
+      success: false,
+      message: err.message,
+    });
   }
 };
 
-// Razorpay Payment Verification
+// Verify Razorpay Payment
+export const verifyPayment = async (req, res) => {
+  const client = await pool.connect();
+
+  try {
+    const {
+      razorpay_order_id,
+      razorpay_payment_id,
+      razorpay_signature,
+    } = req.body;
+
+    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+      return res.status(400).json({
+        success: false,
+        message: "Missing payment verification fields",
+      });
+    }
+
+    // 🔹 VALIDATE SIGNATURE
+    const generatedSignature = crypto.createHmac("sha256", process.env.RAZORPAY_SECRET_KEY).update(`${razorpay_order_id}|${razorpay_payment_id}`).digest("hex");
+
+    if (generatedSignature !== razorpay_signature) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid payment signature",
+      });
+    }
+
+    // ✅ FETCH PAYMENT FROM RAZORPAY
+    const razorpayPayment = await razorpay.payments.fetch(
+      razorpay_payment_id
+    );
+
+    // ✅ VERIFY PAYMENT CAPTURED
+    if (razorpayPayment.status !== "captured") {
+      return res.status(400).json({
+        success: false,
+        message: "Payment not captured",
+      });
+    }
+
+    // ✅ VERIFY ORDER MATCH
+    if (razorpayPayment.order_id !== razorpay_order_id) {
+      return res.status(400).json({
+        success: false,
+        message: "Order mismatch",
+      });
+    }
+
+    // ✅ VERIFY AMOUNT
+    const expectedAmount = 590 * 100;
+
+    if (razorpayPayment.amount !== expectedAmount) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid payment amount",
+      });
+    }
+
+    // ✅ VERIFY CURRENCY
+    if (razorpayPayment.currency !== "INR") {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid payment currency",
+      });
+    }
+
+    await client.query("BEGIN");
+
+    // 🔹 LOCK ROW
+    const paymentRes = await client.query(
+      `SELECT * FROM tbl_dsa_payments
+       WHERE cf_order_id = $1
+       FOR UPDATE`,
+      [razorpay_order_id]
+    );
+
+    if (!paymentRes.rows.length) {
+      throw new Error("Payment not found");
+    }
+
+    const payment = paymentRes.rows[0];
+
+    // ✅ ALREADY PAID
+    if (payment.status === "PAID") {
+      await client.query("COMMIT");
+
+      return res.json({
+        success: true,
+        message: "Payment already processed",
+      });
+    }
+
+    // 🔹 UPDATE PAYMENT
+    await client.query(
+      `UPDATE tbl_dsa_payments
+       SET
+         cf_payment_id = $1,
+         cf_signature = $2,
+         status = 'PAID',
+         paid_at = NOW(),
+         metadata = $3
+       WHERE cf_order_id = $4`,
+      [
+        razorpay_payment_id,
+        razorpay_signature,
+        JSON.stringify({
+          gateway: "RAZORPAY",
+          payment: razorpayPayment,
+        }),
+        razorpay_order_id,
+      ]
+    );
+
+    await client.query("COMMIT");
+
+    return res.json({
+      success: true,
+      message: "Payment verified successfully",
+    });
+
+  } catch (err) {
+    try {
+      await client.query("ROLLBACK");
+    } catch (rollbackError) {
+      console.error(
+        "ROLLBACK ERROR:",
+        rollbackError
+      );
+    }
+
+    console.error(
+      "VERIFY PAYMENT ERROR:",
+      err
+    );
+
+    return res.status(500).json({
+      success: false,
+      message: err.message,
+    });
+
+  } finally {
+    client.release();
+  }
+};
+
+// Mark Payment as Failed
+export const markPaymentFailed = async (req, res) => {
+  try {
+    const { order_id } = req.body;
+
+    await pool.query(
+      `UPDATE tbl_dsa_payments
+       SET status = 'FAILED'
+       WHERE cf_order_id = $1 AND status = 'CREATED'`,
+      [order_id]
+    );
+
+    return res.json({
+      success: true,
+    });
+
+  } catch (err) {
+    return res.status(500).json({
+      success: false,
+      message: err.message,
+    });
+  }
+};
+
+//? CashFree Payment Integration
+// export const createPaymentOrder = async (req, res) => {
+//   try {
+//     const userId = req.user.id;
+//     const amount = 590;
+
+//     const userData = `select mobile from tbl_registeredusers where id = $1`;
+//     const { rows } = await pool.query(userData, [userId]);
+//     const userPhone = rows[0]?.mobile;
+
+//     // 🔹 CHECK EXISTING PAYMENT
+//     const existingPayment = await pool.query(
+//       `SELECT * FROM tbl_dsa_payments
+//        WHERE user_id = $1
+//        ORDER BY created_at DESC
+//        LIMIT 1`,
+//       [userId]
+//     );
+
+//     if (existingPayment.rows.length) {
+//       const payment = existingPayment.rows[0];
+
+//       // ✅ CASE 1: ALREADY PAID
+//       if (payment.status === "PAID") {
+//         return res.status(400).json({
+//           message: "Payment already completed"
+//         });
+//       }
+
+//       // ✅ CASE 2: CREATED → REUSE
+//       if (payment.status === "CREATED") {
+//         await pool.query(
+//           `UPDATE tbl_dsa_payments
+//            SET attempts = attempts + 1
+//            WHERE id = $1`,
+//           [payment.id]
+//         );
+
+//         return res.json({
+//           order_id: payment.cf_order_id,
+//           orderToken: payment.cf_order_token,
+//         });
+//       }
+//       // ✅ CASE 3: FAILED → CREATE NEW ORDER
+//     }
+
+//     const order_id = `order_${userId}_${Date.now()}`;
+
+//     const response = await axios.post(
+//       `${process.env.CASHFREE_BASE_URL}/orders`,
+//       {
+//         order_id: order_id,
+//         order_amount: amount,
+//         order_currency: "INR",
+//         customer_details: {
+//           customer_id: String(userId),
+//           customer_email: req.user.email,
+//           customer_phone: userPhone,
+//         },
+//       },
+//       {
+//         headers: {
+//           "x-client-id": process.env.CASHFREE_APP_ID,
+//           "x-client-secret": process.env.CASHFREE_SECRET_KEY,
+//           "x-api-version": "2025-01-01",
+//         },
+//       }
+//     );
+
+//     // 3. Save to Database
+//     await pool.query(
+//       `INSERT INTO tbl_dsa_payments
+//        (user_id, cf_order_id, cf_order_token, amount, status, attempts)
+//        VALUES ($1,$2,$3,$4,'CREATED', 1)`,
+//       [userId, order_id, response.data.payment_session_id, amount]
+//     );
+
+//     return res.json({
+//       order_id: order_id,
+//       orderToken: response.data.payment_session_id,
+//     });
+
+//   } catch (err) {
+//     if (err.response) {
+//       console.error("CASHFREE API ERROR:", err.response.data);
+//       return res.status(err.response.status).json({
+//         error: err.response.data.message || "Cashfree API Error"
+//       });
+//     }
+//     return res.status(500).json({ error: err.message });
+//   }
+// };
+
+//? CashFree Payment Verification
 // export const verifyPayment = async (req, res) => {
-//   // const client = await pool.connect();
+//   const client = await pool.connect();
 
 //   try {
-//     const {
-//       razorpay_order_id,
-//       razorpay_payment_id,
-//       razorpay_signature,
-//     } = req.body;
+//     const { order_id } = req.params;
 
-//     // 🔐 signature verification
-//     const expected = crypto
-//       .createHmac("sha256", process.env.RAZORPAY_SECRET)
-//       .update(`${razorpay_order_id}|${razorpay_payment_id}`)
-//       .digest("hex");
+//     // 🔐 VERIFY FROM CASHFREE API
+//     const response = await axios.get(
+//       `${process.env.CASHFREE_BASE_URL}/orders/${order_id}/payments`,
+//       {
+//         headers: {
+//           "x-api-version": "2025-01-01",
+//           "x-client-id": process.env.CASHFREE_APP_ID,
+//           "x-client-secret": process.env.CASHFREE_SECRET_KEY,
+//         },
+//       }
+//     );
 
-//     if (expected !== razorpay_signature) {
-//       return res.status(400).json({ error: "Invalid signature" });
+//     const payments = response.data;
+
+//     // const successfulPayment = payments.find(
+//     //   (p) => p.payment_status === "SUCCESS"
+//     // );
+//     const successfulPayment = payments
+//       .filter(p => p.payment_status === "SUCCESS")
+//       .sort((a, b) => new Date(b.payment_time) - new Date(a.payment_time))[0];
+
+//     if (!successfulPayment) {
+//       return res.status(400).json({ error: "Payment not successful" });
 //     }
-//     // await client.query("BEGIN");
 
-//     // 🔹 get payment
-//     const paymentRes = await pool.query(
-//       `SELECT * FROM tbl_dsa_payments WHERE razorpay_order_id=$1 FOR UPDATE`,
-//       [razorpay_order_id]
+//     await client.query("BEGIN");
+
+//     const paymentRes = await client.query(
+//       `SELECT * FROM tbl_dsa_payments
+//        WHERE cf_order_id=$1 FOR UPDATE`,
+//       [order_id]
 //     );
 
 //     if (!paymentRes.rows.length) {
@@ -3196,152 +3506,55 @@ export const createPaymentOrder = async (req, res) => {
 //     const payment = paymentRes.rows[0];
 
 //     if (payment.status === "PAID") {
-//       // await client.query("COMMIT");
+//       await client.query("COMMIT");
 //       return res.json({ message: "Already processed" });
 //     }
 
-//     // 🔹 mark payment paid
-//     await pool.query(
+//     // ✅ mark paid
+//     // await client.query(
+//     //   `UPDATE tbl_dsa_payments
+//     //    SET cf_payment_id = $1,
+//     //        status = 'PAID',
+//     //        paid_at = NOW()
+//     //    WHERE cf_order_id=$2`,
+//     //   [successfulPayment.cf_payment_id, order_id]
+//     // );
+//     await client.query(
 //       `UPDATE tbl_dsa_payments
-//        SET razorpay_payment_id=$1,
-//            razorpay_signature=$2,
-//            status='PAID',
-//            paid_at=NOW()
-//        WHERE razorpay_order_id=$3`,
-//       [razorpay_payment_id, razorpay_signature, razorpay_order_id]
+//       SET cf_payment_id = $1,
+//        status = 'PAID',
+//        paid_at = $2,
+//        metadata = $3
+//       WHERE cf_order_id = $4`,
+//       [
+//         successfulPayment.cf_payment_id,
+//         successfulPayment.payment_completion_time,
+//         JSON.stringify({
+//           payment_group: successfulPayment.payment_group,
+//           payment_method: successfulPayment.payment_method,
+//           payment_message: successfulPayment.payment_message,
+//           bank_reference: successfulPayment.bank_reference,
+//           error_details: successfulPayment.error_details,
+//           gateway: successfulPayment.payment_gateway_details
+//         }),
+//         order_id
+//       ]
 //     );
-
-//     // 🔥 CREATE AGREEMENT
-//     const agreement = await createAgreementInternal(payment.user_id,);
-
-//     // 🔗 link payment → agreement
-//     await pool.query(
-//       `UPDATE tbl_dsa_payments SET agreement_id=$1 WHERE razorpay_order_id=$2`,
-//       [agreement.id, razorpay_order_id]
-//     );
-
-//     // await client.query("COMMIT");
+//     await client.query("COMMIT");
 
 //     return res.json({
 //       success: true,
-//       agreementId: agreement.id,
-//       signUrl: agreement.signUrl,
+//       message: "Payment verified successfully"
 //     });
+
 //   } catch (err) {
-//     // await client.query("ROLLBACK");
-//     return res.status(500).json({ error: err.message });
+//     await client.query("ROLLBACK");
+
+//     return res.status(500).json({
+//       success: false,
+//       error: err.message
+//     });
+//   } finally {
+//     client.release();
 //   }
 // };
-
-// CashFree Payment Verification
-export const verifyPayment = async (req, res) => {
-  const client = await pool.connect();
-
-  try {
-    const { order_id } = req.params;
-
-    // 🔐 VERIFY FROM CASHFREE API
-    const response = await axios.get(
-      `${process.env.CASHFREE_BASE_URL}/orders/${order_id}/payments`,
-      {
-        headers: {
-          "x-api-version": "2025-01-01",
-          "x-client-id": process.env.CASHFREE_APP_ID,
-          "x-client-secret": process.env.CASHFREE_SECRET_KEY,
-        },
-      }
-    );
-
-    const payments = response.data;
-
-    // const successfulPayment = payments.find(
-    //   (p) => p.payment_status === "SUCCESS"
-    // );
-    const successfulPayment = payments
-      .filter(p => p.payment_status === "SUCCESS")
-      .sort((a, b) => new Date(b.payment_time) - new Date(a.payment_time))[0];
-
-    if (!successfulPayment) {
-      return res.status(400).json({ error: "Payment not successful" });
-    }
-
-    await client.query("BEGIN");
-
-    const paymentRes = await client.query(
-      `SELECT * FROM tbl_dsa_payments 
-       WHERE cf_order_id=$1 FOR UPDATE`,
-      [order_id]
-    );
-
-    if (!paymentRes.rows.length) {
-      throw new Error("Payment not found");
-    }
-
-    const payment = paymentRes.rows[0];
-
-    if (payment.status === "PAID") {
-      await client.query("COMMIT");
-      return res.json({ message: "Already processed" });
-    }
-
-    // ✅ mark paid
-    // await client.query(
-    //   `UPDATE tbl_dsa_payments
-    //    SET cf_payment_id = $1,
-    //        status = 'PAID',
-    //        paid_at = NOW()
-    //    WHERE cf_order_id=$2`,
-    //   [successfulPayment.cf_payment_id, order_id]
-    // );
-    await client.query(
-      `UPDATE tbl_dsa_payments
-      SET cf_payment_id = $1,
-       status = 'PAID',
-       paid_at = $2,
-       metadata = $3
-      WHERE cf_order_id = $4`,
-      [
-        successfulPayment.cf_payment_id,
-        successfulPayment.payment_completion_time,
-        JSON.stringify({
-          payment_group: successfulPayment.payment_group,
-          payment_method: successfulPayment.payment_method,
-          payment_message: successfulPayment.payment_message,
-          bank_reference: successfulPayment.bank_reference,
-          error_details: successfulPayment.error_details,
-          gateway: successfulPayment.payment_gateway_details
-        }),
-        order_id
-      ]
-    );
-    await client.query("COMMIT");
-
-    return res.json({
-      success: true,
-      message: "Payment verified successfully"
-    });
-
-  } catch (err) {
-    await client.query("ROLLBACK");
-
-    return res.status(500).json({
-      success: false,
-      error: err.message
-    });
-  } finally {
-    client.release();
-  }
-};
-
-export const markPaymentFailed = async (req, res) => {
-  const { order_id } = req.body;
-
-  await pool.query(
-    `UPDATE tbl_dsa_payments
-     SET status='FAILED'
-     WHERE cf_order_id=$1 AND status='CREATED'`,
-    [order_id]
-  );
-
-  res.json({ success: true });
-};

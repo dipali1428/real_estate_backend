@@ -1,6 +1,6 @@
 import express from "express";
 
-import { requireDsa } from "../../middleware/roleMiddleware.js";
+import { requireDsaAndBranch } from "../../middleware/roleMiddleware.js";
 import { authenticateToken } from "../../middleware/authMiddleware.js";
 
 import { createPaymentOrder, verifyPayment, markPaymentFailed } from "../../controllers/DsaController/dsaController.js";
@@ -8,8 +8,8 @@ import { createPaymentOrder, verifyPayment, markPaymentFailed } from "../../cont
 const router = express.Router();
 
 // Create Payment Order & Verify Payment
-router.post("/payment/create-payment-order", authenticateToken, requireDsa, createPaymentOrder);
-router.get("/payment/verify-payment/:order_id", authenticateToken, requireDsa, verifyPayment);
-router.post("/payment/mark-payment-failed", authenticateToken, requireDsa, markPaymentFailed);
+router.post("/payment/create-payment-order", authenticateToken, requireDsaAndBranch, createPaymentOrder);
+router.post("/payment/verify-payment", authenticateToken, requireDsaAndBranch, verifyPayment);
+router.post("/payment/mark-payment-failed", authenticateToken, requireDsaAndBranch, markPaymentFailed);
 
 export default router;

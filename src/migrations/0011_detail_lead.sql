@@ -35,9 +35,19 @@ CREATE TABLE
         invoice_number VARCHAR(100),
         invoice_date TIMESTAMP,
         policy_number VARCHAR(100),
-        branch_id INT REFERENCES tbl_branches(id)
+        branch_id INT REFERENCES tbl_branches(id),
+        agreement_charges NUMERIC(10,2),
+        final_lead_confirm_status BOOLEAN DEFAULT false,
+        lead_created_by_id INT,
+        lead_created_by_role VARCHAR(20),
+        detail_lead_payout_percent NUMERIC(5,2) DEFAULT 0.80,
+        branch_payout NUMERIC(15,4)
     );
-    
+
+ALTER TABLE tbl_detail_leads
+ADD COLUMN detail_lead_payout_percent NUMERIC(5,2) DEFAULT 0.80,
+ADD COLUMN branch_payout NUMERIC(15,4);
+
 -- ALTER SEQUENCE public.tbl_detail_leads_id_seq RESTART WITH 14;
 CREATE TABLE
     tbl_detail_lead_documents (

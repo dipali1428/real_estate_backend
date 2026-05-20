@@ -1649,7 +1649,7 @@ export const getDSAKYCStatus = async (req, res) => {
     const offset = (page - 1) * limit;
 
     let values = [];
-    let whereClause = `WHERE u.role = 'DSA'`;
+    let whereClause = `WHERE u.role = 'BRANCH' OR u.role = 'DSA'`;
 
     // ✅ Search filter
     if (search && search.trim() !== "") {
