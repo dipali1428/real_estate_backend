@@ -69,7 +69,7 @@ export const getKycStatus = async (req, res) => {
     if (!userId)
       return res.status(400).json({ message: "User ID missing in token." });
 
-    const kycStatus = `SELECT kyc_completed FROM tbl_dsa_kyc WHERE user_id = $1`;
+    const kycStatus = `SELECT kyc_completed,phone_number FROM tbl_dsa_kyc WHERE user_id = $1`;
     const userDetail = `SELECT name, email FROM tbl_registeredusers WHERE id = $1`;
     const agreementDetail = `SELECT status, external_uuid FROM tbl_dsa_agreements WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`;
 
@@ -86,6 +86,7 @@ export const getKycStatus = async (req, res) => {
     return res.status(200).json({
       message: "KYC status fetched successfully.",
       kycStatus: rows[0].kyc_completed,
+      phone_number: rows[0].phone_number,
       name: name,
       email: email,
       agreementStatus: agreementStatus.rows[0]?.status || null,
@@ -3104,14 +3105,6 @@ export const createPaymentOrder = async (req, res) => {
   try {
     const userId = req.user.id;
     const amount = 590;
-
-    // 🔹 GET USER PHONE
-    // const userData = await pool.query(
-    //   `SELECT mobile FROM tbl_registeredusers WHERE id = $1`,
-    //   [userId]
-    // );
-
-    // const userPhone = userData.rows[0]?.mobile;
 
     // 🔹 CHECK EXISTING PAYMENT
     const existingPayment = await pool.query(
