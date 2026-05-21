@@ -30,7 +30,6 @@ app.use(
     origin: [
       'http://localhost:3000',
       'http://192.168.1.83:3000',
-      'http://192.168.1.122:3000',
       'https://www.infinityarthvishva.com',
       'https://infinityarthvishva.com',
     ],
@@ -40,10 +39,10 @@ app.use(
 
 app.use("/api/v1/webhooks", webhookRoutes);
 
-app.use(express.json());
+// app.use(express.json());
 
-// app.use(express.json({ limit: "10mb" }));
-// app.use(express.urlencoded({ extended: true, limit: "10mb" }));
+app.use(express.json({ limit: "20mb" }));
+app.use(express.urlencoded({ extended: true, limit: "20mb" }));
 
 // ✅ Health route
 app.get('/health', (req, res) => {
