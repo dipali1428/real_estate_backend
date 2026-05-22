@@ -232,9 +232,9 @@ export const getCompletedDetailLeads = async (req, res) => {
         dsa.mobile AS dsa_mobile,
         
         -- DSA BANK DETAILS
-        kyc.bank_name,
-        kyc.bank_account_number,
-        kyc.ifsc_code,
+        -- kyc.bank_name,
+        -- kyc.bank_account_number,
+        -- kyc.ifsc_code,
         kyc.bank_verified,
         kyc.kyc_completed,
         
