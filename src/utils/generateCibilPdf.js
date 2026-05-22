@@ -1,60 +1,62 @@
 import puppeteer from "puppeteer";
 
 export const generateCibilPdf = async (reportData) => {
-  const browser = await puppeteer.launch({
-    headless: "new",
-    executablePath: "/usr/bin/chromium-browser", // or /usr/bin/chromium
-    args: [
-      "--no-sandbox",
-      "--disable-setuid-sandbox",
-      "--disable-dev-shm-usage",
-      "--disable-gpu",
-      "--no-zygote",
-      "--single-process"
-    ],
-  });
+  let browser;
+  try {
+    browser = await puppeteer.launch({
+      headless: "new",
+      // executablePath: "/usr/bin/chromium-browser", // or /usr/bin/chromium
+      args: [
+        "--no-sandbox",
+        "--disable-setuid-sandbox",
+        "--disable-dev-shm-usage",
+        "--disable-gpu",
+        "--no-zygote",
+        // "--single-process"
+      ],
+    });
 
-  const page = await browser.newPage();
+    const page = await browser.newPage();
 
-  // ✅ Extract Data Properly
-  const report =
-    reportData?.data?.GetCustomerAssetsResponse?.GetCustomerAssetsSuccess?.Asset
-      ?.TrueLinkCreditReport;
+    // ✅ Extract Data Properly
+    const report =
+      reportData?.data?.GetCustomerAssetsResponse?.GetCustomerAssetsSuccess?.Asset
+        ?.TrueLinkCreditReport;
 
-  const borrower = report?.Borrower || {};
+    const borrower = report?.Borrower || {};
 
-  let tradelines = report?.TradeLinePartition || [];
-  if (!Array.isArray(tradelines)) {
-    tradelines = tradelines ? [tradelines] : [];
-  }
+    let tradelines = report?.TradeLinePartition || [];
+    if (!Array.isArray(tradelines)) {
+      tradelines = tradelines ? [tradelines] : [];
+    }
 
 
-  let inquiries = report?.InquiryPartition || [];
-  if (!Array.isArray(inquiries)) {
-    inquiries = inquiries ? [inquiries] : [];
-  }
+    let inquiries = report?.InquiryPartition || [];
+    if (!Array.isArray(inquiries)) {
+      inquiries = inquiries ? [inquiries] : [];
+    }
 
-  const score = borrower?.CreditScore?.riskScore || "-";
+    const score = borrower?.CreditScore?.riskScore || "-";
 
-  const activeLoans = tradelines.filter((t) => !t?.Tradeline?.dateClosed);
+    const activeLoans = tradelines.filter((t) => !t?.Tradeline?.dateClosed);
 
-  const closedLoans = tradelines.filter((t) => t?.Tradeline?.dateClosed);
+    const closedLoans = tradelines.filter((t) => t?.Tradeline?.dateClosed);
 
-  const totalOutstanding = activeLoans.reduce(
-    (sum, t) => sum + Number(t?.Tradeline?.currentBalance || 0),
-    0,
-  );
+    const totalOutstanding = activeLoans.reduce(
+      (sum, t) => sum + Number(t?.Tradeline?.currentBalance || 0),
+      0,
+    );
 
-  const totalOverdue = activeLoans.reduce(
-    (sum, t) => sum + Number(t?.Tradeline?.GrantedTrade?.amountPastDue || 0),
-    0,
-  );
+    const totalOverdue = activeLoans.reduce(
+      (sum, t) => sum + Number(t?.Tradeline?.GrantedTrade?.amountPastDue || 0),
+      0,
+    );
 
-  const logoUrl =
-    "https://infinity-client-documents.s3.ap-south-1.amazonaws.com/Infinity-Arthvishva-logo.png";
+    const logoUrl =
+      "https://infinity-client-documents.s3.ap-south-1.amazonaws.com/Infinity-Arthvishva-logo.png";
 
-  // ✅ Professional HTML
-  const html = `
+    // ✅ Professional HTML
+    const html = `
 <html>
 <head>
 <style>
@@ -229,8 +231,8 @@ ${borrower?.Birth?.BirthDate?.year || ""}</p>
   <th>Overdue</th>
 </tr>
 ${tradelines
-      .map(
-        (t) => `
+        .map(
+          (t) => `
 <tr>
   <td>${t?.Tradeline?.creditorName || "-"}</td>
   <td>${t?.Tradeline?.accountNumber || "-"}</td>
@@ -243,57 +245,57 @@ ${tradelines
 
 <h3>Payment History</h3>
 ${tradelines
-      .map((t) => {
+        .map((t) => {
 
-        let history =
-          t?.Tradeline?.GrantedTrade?.PayStatusHistory?.MonthlyPayStatus || [];
+          let history =
+            t?.Tradeline?.GrantedTrade?.PayStatusHistory?.MonthlyPayStatus || [];
 
-        // ✅ ADD THIS SAFETY BLOCK
-        if (!Array.isArray(history)) {
-          history = history ? [history] : [];
-        }
+          // ✅ ADD THIS SAFETY BLOCK
+          if (!Array.isArray(history)) {
+            history = history ? [history] : [];
+          }
 
-        // const sorted = [...history].sort(
-        //   (a, b) => new Date(a.date) - new Date(b.date)
-        // );
-        const sorted = history.length && history[0]?.date
-          ? [...history].sort(
-            (a, b) =>
-              new Date((a?.date || "").replace("+05:30", "")) -
-              new Date((b?.date || "").replace("+05:30", ""))
-          )
-          : history;
+          // const sorted = [...history].sort(
+          //   (a, b) => new Date(a.date) - new Date(b.date)
+          // );
+          const sorted = history.length && history[0]?.date
+            ? [...history].sort(
+              (a, b) =>
+                new Date((a?.date || "").replace("+05:30", "")) -
+                new Date((b?.date || "").replace("+05:30", ""))
+            )
+            : history;
 
-        const grid = sorted
-          .map((m) => {
+          const grid = sorted
+            .map((m) => {
 
-            const status = (m?.status || "").trim();
+              const status = (m?.status || "").trim();
 
-            let cls = "unknown";
+              let cls = "unknown";
 
-            if (status === "0" || status === "STD") cls = "paid";
-            else if (!isNaN(status) && Number(status) > 0 && Number(status) <= 30)
-              cls = "late";
-            else if (!isNaN(status) && Number(status) > 30)
-              cls = "severe";
+              if (status === "0" || status === "STD") cls = "paid";
+              else if (!isNaN(status) && Number(status) > 0 && Number(status) <= 30)
+                cls = "late";
+              else if (!isNaN(status) && Number(status) > 30)
+                cls = "severe";
 
-            const label =
-              status === "0" ? "0" :
-                status === "STD" ? "STD" :
-                  status || "-";
+              const label =
+                status === "0" ? "0" :
+                  status === "STD" ? "STD" :
+                    status || "-";
 
-            return `<div class="box ${cls}" title="${m.date}">
+              return `<div class="box ${cls}" title="${m.date}">
                   ${label}
                 </div>`;
-          })
-          .join("");
+            })
+            .join("");
 
-        return `
+          return `
       <p><b>${t?.Tradeline?.creditorName || "-"}</b></p>
       <div class="payment-grid">${grid}</div><br/>
     `;
-      })
-      .join("")}
+        })
+        .join("")}
 
 <h3>Recent Inquiries</h3>
 <table>
@@ -303,16 +305,16 @@ ${tradelines
   <th>Amount</th>
 </tr>
 ${inquiries
-      .map(
-        (i) => `
+        .map(
+          (i) => `
 <tr>
   <td>${i?.Inquiry?.subscriberName || "-"}</td>
   <td>${i?.Inquiry?.inquiryDate || "-"}</td>
   <td>₹ ${Number(i?.Inquiry?.amount || 0).toLocaleString()}</td>
 </tr>
 `,
-      )
-      .join("")}
+        )
+        .join("")}
 </table>
 
 <div class="footer">
@@ -323,14 +325,19 @@ Confidential Report • Generated by Infinity Arthvishva
 </html>
 `;
 
-  await page.setContent(html, { waitUntil: "networkidle0" });
+    await page.setContent(html, { waitUntil: "networkidle2", timeout: 60000 });
 
-  const pdf = await page.pdf({
-    format: "A4",
-    printBackground: true,
-    margin: { top: "20px", bottom: "20px", left: "20px", right: "20px" },
-  });
+    const pdf = await page.pdf({
+      format: "A4",
+      printBackground: true,
+      margin: { top: "20px", bottom: "20px", left: "20px", right: "20px" },
+    });
 
-  await browser.close();
-  return pdf;
+    return pdf;
+  } catch (error) {
+    console.error(error);
+    throw error;
+  } finally {
+    if (browser) await browser.close();
+  }
 };

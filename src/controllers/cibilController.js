@@ -4,77 +4,65 @@ import { generateCibilPdf } from "../utils/generateCibilPdf.js";
 
 // CIBIL Pre-check to validate if user has bureau data based on mobile number
 export const preCheckCibilRequest = async (req, res) => {
-  try {
-    const { mobile, fullName, email, pan } = req.body;
+  const { mobile, fullName, email, pan } = req.body;
+  const sanitizedPan = pan?.toUpperCase() || null;
 
-    // 🔸 Basic Validation
+  try {
+    // 1. Basic Validation
     if (!mobile) {
-      return res.status(400).json({
-        success: false,
-        message: "Mobile number is required.",
-      });
+      return res.status(400).json({ success: false, message: "Mobile number is required." });
     }
 
     if (!/^[6-9]\d{9}$/.test(mobile)) {
       await pool.query(
-        `INSERT INTO tbl_cibil_prefill_logs
-         (mobile, full_name, email, pan, status, eligible, failure_reason)
+        `INSERT INTO tbl_cibil_prefill_logs 
+         (mobile, full_name, email, pan, status, eligible, failure_reason) 
          VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [
-          mobile,
-          fullName,
-          email,
-          pan?.toUpperCase() || null,
-          "FAILED",
-          false,
-          "INVALID_MOBILE"
-        ]
+        [mobile, fullName, email, sanitizedPan, "FAILED", false, "INVALID_MOBILE"]
       );
-
-      return res.status(400).json({
-        success: false,
-        message: "Invalid mobile number.",
-      });
+      return res.status(400).json({ success: false, message: "Invalid mobile number." });
     }
 
-    // 🔹 External API Payload
+    // 2. Prepare Name for API
+    const nameParts = fullName ? fullName.trim().split(/\s+/) : ["", ""];
+    const firstName = nameParts[0] || "";
+    const lastName = nameParts.length > 1 ? nameParts.slice(1).join(" ") : "";
+
+    // 3. API Payload (Using new keywords: mobile_number, first_name, last_name)
     const payload = {
       api_id: process.env.CIBIL_API_ID,
       api_key: process.env.CIBIL_API_KEY,
       token_id: "",
-      mobile,
+      mobile_number: mobile,
+      first_name: firstName,
+      last_name: lastName,
     };
 
     const response = await axios.post(
-      `${process.env.CIBIL_URL}/srv3/credit-report/prefill-wn`,
+      `${process.env.CIBIL_URL}/srv4/credit-report/prefill`,
       payload,
-      {
-        headers: {
-          "Content-Type": "application/json",
-        },
-        timeout: 40000,
-      }
+      { headers: { "Content-Type": "application/json" }, timeout: 40000 }
     );
 
     const bureauData = response?.data?.data;
+    const apiMessage = response?.data?.message?.toLowerCase();
 
-    // 🔸 No Bureau Record
-    if (!bureauData || (!bureauData.phone_numbers?.length &&
-      !bureauData.pan_number?.length &&
-      !bureauData.emails?.length)) {
+    // 4. Check for "No Record Found" 
+    // The new API returns status 200 even for "no record found"
+    if (!bureauData || apiMessage === "no record found" || bureauData?.idspay_message === "no record found") {
       await pool.query(
-        `INSERT INTO tbl_cibil_prefill_logs
-         (mobile, full_name, email, pan, status, eligible, failure_reason, raw_response)
+        `INSERT INTO tbl_cibil_prefill_logs 
+         (mobile, full_name, email, pan, status, eligible, failure_reason, raw_response) 
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
         [
           mobile,
           fullName,
           email,
-          pan?.toUpperCase() || null,
+          sanitizedPan,
           "NOT_FOUND",
           false,
           "NO_BUREAU_RECORD",
-          response.data.data
+          JSON.stringify(response.data)
         ]
       );
 
@@ -85,62 +73,19 @@ export const preCheckCibilRequest = async (req, res) => {
       });
     }
 
-    // 🔸 Normalize mobile to last 10 digits
-    const normalizeMobile = (num) => {
-      if (!num) return null;
-
-      // remove non-digits
-      const cleaned = num.toString().replace(/\D/g, "");
-
-      // return last 10 digits (Indian standard)
-      return cleaned.slice(-10);
-    };
-
-    // Normalize input mobile
-    const inputMobile = normalizeMobile(mobile);
-
-    // 🔸 Mobile Match Check
-    const matchedMobile = bureauData.phone_numbers?.some((num) => {
-      return normalizeMobile(num) === inputMobile;
-    });
-
-    if (!matchedMobile) {
-      await pool.query(
-        `INSERT INTO tbl_cibil_prefill_logs
-         (mobile, full_name, email, pan, status, eligible, failure_reason, raw_response)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        [
-          mobile,
-          fullName,
-          email,
-          pan?.toUpperCase() || null,
-          "FAILED",
-          false,
-          "MOBILE_MISMATCH",
-          response.data.data
-        ]
-      );
-
-      return res.status(400).json({
-        success: false,
-        eligible: false,
-        message: "Mobile number does not match bureau records.",
-      });
-    }
-
-    // 🔸 Success Log
+    // 5. Success Logic (Record Found)
     await pool.query(
-      `INSERT INTO tbl_cibil_prefill_logs
-       (mobile, full_name, email, pan, status, eligible, raw_response)
+      `INSERT INTO tbl_cibil_prefill_logs 
+       (mobile, full_name, email, pan, status, eligible, raw_response) 
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [
         mobile,
         fullName,
         email,
-        pan?.toUpperCase() || null,
+        sanitizedPan,
         "SUCCESS",
         true,
-        response.data.data
+        JSON.stringify(bureauData)
       ]
     );
 
@@ -148,27 +93,28 @@ export const preCheckCibilRequest = async (req, res) => {
       success: true,
       eligible: true,
       message: "User bureau record found.",
+      data: bureauData // Optional: return the prefilled data to the frontend
     });
 
   } catch (error) {
+    // 6. Save data even if the API call itself fails (Network error / Timeout)
     await pool.query(
-      `INSERT INTO tbl_cibil_prefill_logs
-       (mobile, status, eligible, failure_reason)
-       VALUES ($1, $2, $3, $4)`,
+      `INSERT INTO tbl_cibil_prefill_logs 
+       (mobile, full_name, email, pan, status, eligible, failure_reason, raw_response) 
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
       [
-        req.body.mobile,
-        "FAILED",
-        false,
-        error.code === "ECONNABORTED"
-          ? "TIMEOUT"
-          : "API_ERROR"
+        mobile, 
+        fullName, 
+        email, 
+        sanitizedPan, 
+        "FAILED", 
+        false, 
+        error.code === "ECONNABORTED" ? "TIMEOUT" : "API_ERROR",
+        JSON.stringify(error?.response?.data || { error: error.message })
       ]
     );
 
-    console.error(
-      "Pre CIBIL Check Error:",
-      error?.response?.data || error
-    );
+    console.error("Pre CIBIL Check Error:", error?.response?.data || error);
 
     return res.status(500).json({
       success: false,
