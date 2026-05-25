@@ -19,3 +19,19 @@ ON tbl_share_enquiries(created_at);
 CREATE INDEX IF NOT EXISTS idx_share_enquiries_enquiry_type
 ON tbl_share_enquiries(enquiry_type);
 
+ALTER TABLE tbl_share_enquiries
+DROP COLUMN company_id,
+DROP COLUMN enquiry_type,
+DROP COLUMN quantity;
+
+ALTER TABLE tbl_share_enquiries
+ADD COLUMN message TEXT;
+
+ALTER TABLE tbl_share_enquiries
+ADD COLUMN city VARCHAR(150),
+ADD COLUMN product_type VARCHAR(100),
+ADD COLUMN product_name VARCHAR(255),
+ADD COLUMN product_id INT,
+ADD COLUMN source_page TEXT,
+ADD COLUMN user_id INT REFERENCES tbl_registeredusers(id) ON DELETE SET NULL,
+ADD COLUMN platform VARCHAR(20) DEFAULT 'WEB';

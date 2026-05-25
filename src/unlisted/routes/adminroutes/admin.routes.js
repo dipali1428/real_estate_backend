@@ -6,14 +6,14 @@ import { getAllUsers, addUser, updateUser, deleteUser } from "../../controllers/
 import { getAllTransactions, getPendingTransactions, approveTransaction, rejectTransaction, addTransaction, } from "../../controllers/adminController/adminTransactions.controller.js";
 import { getAllShares, addShare, updateShare, deleteShare, uploadSharesWithHistory, getSharePriceGraph } from "../../controllers/adminController/adminShares.controller.js";
 import { getUserPortfolio } from "../../controllers/adminController/adminUserPortfolio.controller.js";
-import { createEnquiry, getAllEnquiries } from '../../controllers/adminController/enquiryController.js';
+import { getAllEnquiries } from '../../controllers/adminController/enquiryController.js';
 import { getDematAccount } from "../../controllers/userController/demat.js"
 import { uploadPMSFunds, deletePMSFund,updatePMSFund} from '../../controllers/adminController/products/investments/pms/pmsAdmin.controller.js';
 import {uploadRealEstate,updateRealEstate,deleteRealEstate} from "../../controllers/adminController/products/investments/realestate/realestatecontroller.js";
 import { uploadBondsCSV,deleteBond,updateBond} from "../../controllers/adminController/products/investments/bonds/bondAdminController.js";
 import { getAllBonds } from "../../../products/controller/investments/bonds/bondController.js";
 import { uploadFDPlans } from "../../controllers/adminController/products/investments/FD/fdUpload.controller.js";
-import { getAdminFDPlans } from "../../controllers/adminController/products/investments/FD/fdGetPlan.controller.js";
+// import { getAdminFDPlans } from "../../controllers/adminController/products/investments/FD/fdGetPlan.controller.js";
 import { deleteFDPlan } from "../../controllers/adminController/products/investments/FD/fdDelete.controller.js";
 import { updateFDPlan } from "../../controllers/adminController/products/investments/FD/fdUpdate.controller.js";
 import { uploadAIFFunds, deleteAIFFund,updateAIFFund} from '../../controllers/adminController/products/investments/aif/aifAdmin.controller.js';
@@ -27,6 +27,8 @@ import { replyTicket } from "../../controllers/adminController/customersupport/r
 import { updateTicketStatus } from "../../controllers/adminController/customersupport/updateTicketStatus.js";
 import { closeTicket } from "../../controllers/adminController/customersupport/closeTicket.js";
 import { getTicketStats } from "../../controllers/adminController/customersupport/getTicketStats.js";
+import { uploadHomeLoanPlans, deleteHomeLoanPlan, updateHomeLoanPlan } from '../../controllers/adminController/products/finance/homeloan/homeLoanAdmin.controller.js';
+import { uploadMortgageLoanPlans, deleteMortgageLoanPlan, updateMortgageLoanPlan } from '../../controllers/adminController/products/finance/mortgageloan/mortgageLoanAdmin.controller.js';
 
 const router = express.Router()
 router.get("/dashboard", authenticateToken, requireUnlistedAdmin, adminDashboard);
@@ -76,7 +78,7 @@ router.put("/real-estate/:id", authenticateToken, requireUnlistedAdmin, updateRe
 router.delete("/real-estate/:id", authenticateToken, requireUnlistedAdmin, deleteRealEstate);
 router.get("/user/demat/:userId", authenticateToken, requireUnlistedAdmin, getDematAccount);
 // router.post('/enquiries', createEnquiry);
-router.get("/enquiries", requireUnlistedAdmin, getAllEnquiries);
+router.get("/enquirieslist", authenticateToken, requireUnlistedAdmin, getAllEnquiries);
 
 /* ===========================
    BONDS
@@ -90,7 +92,7 @@ FD admin dashboard route
 =============================*/
 router.post("/fd/upload", authenticateToken, requireUnlistedAdmin, upload.single("file"), uploadFDPlans);
 router.delete("/fd/delete/:id", authenticateToken, requireUnlistedAdmin, deleteFDPlan);
-router.get("/fd/plans", authenticateToken, requireUnlistedAdmin, getAdminFDPlans);
+// router.get("/fd/plans", authenticateToken, requireUnlistedAdmin, getAdminFDPlans);
 router.put("/fd/update/:id", authenticateToken, requireUnlistedAdmin, updateFDPlan);
 
 // AIF FUNDS (Admin)
@@ -107,6 +109,18 @@ router.delete("/nps/meetings/:id", authenticateToken, requireUnlistedAdmin, dele
 router.post("/ncd/upload", authenticateToken, requireUnlistedAdmin, upload.single("file"), uploadNCDsCSV);
 router.put("/ncd/update/:id", authenticateToken, requireUnlistedAdmin, updateNCD);
 router.delete("/ncd/delete/:id", authenticateToken, requireUnlistedAdmin, deleteNCD);
+
+/* ===========================
+   HOME LOAN (Admin)
+=========================== */
+// router.get("/home-loan/plans", authenticateToken, requireUnlistedAdmin, getAllHomeLoanPlans);
+router.post("/home-loan/upload", authenticateToken, requireUnlistedAdmin, uploadHomeLoanPlans);
+router.put("/home-loan/update/:id", authenticateToken, requireUnlistedAdmin, updateHomeLoanPlan);
+router.delete("/home-loan/delete/:id", authenticateToken, requireUnlistedAdmin, deleteHomeLoanPlan);
+
+router.post("/mortgage-loan/upload", authenticateToken, uploadMortgageLoanPlans);
+router.put("/mortgage-loan/update/:id", authenticateToken, updateMortgageLoanPlan);
+router.delete("/mortgage-loan/delete/:id", authenticateToken, deleteMortgageLoanPlan);
 
 // Customer Support Routes
 router.get("/tickets", getAllTickets);

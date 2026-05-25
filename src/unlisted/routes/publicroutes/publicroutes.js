@@ -1,18 +1,16 @@
 import express from "express";
 import { getAllShares, getSharePriceGraph, getOverallMarketGraph, getTopMoversPublic } from "../../controllers/adminController/adminShares.controller.js";
-import { createEnquiry } from '../../controllers/adminController/enquiryController.js';
+// import { createEnquiry } from '../../controllers/adminController/enquiryController.js';
 // import { getAllCompanies } from "../../controllers/adminController/adminCompany.controller.js";
-import {
-  getCorporateActions,
-  getCorporateActionsByShare,
-  getCorporateActionsByType
+import {getCorporateActions, getCorporateActionsByShare,
+getCorporateActionsByType
 } from "../../controllers/publicController/publicController.js";
 
 const router = express.Router();
 
 router.get("/shares", getAllShares);
 
-router.post('/enquiries', createEnquiry);
+// router.post('/enquiries', createEnquiry);
 
 router.get("/graph", getOverallMarketGraph);
 router.get("/:share_id/graph", getSharePriceGraph);

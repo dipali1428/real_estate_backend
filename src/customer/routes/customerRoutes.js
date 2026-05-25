@@ -31,6 +31,7 @@ import { getOverallReports } from "../controllers/reports/getOverallReports.js";
 import { getProductSummary } from "../controllers/reports/getProductSummary.js";
 import { getRecentInvestments } from "../controllers/reports/getRecentInvestments.js";
 import { getPortfolioDistribution } from "../controllers/reports/getPortfolioDistribution.js";
+import { createEnquiry } from '../controllers/enquiryform/enquiryController.js';
 
 import { getAssignedRM } from "../rm/getAssignedRM.js";
 
@@ -60,31 +61,23 @@ router.get("/wishlist-count", authenticateToken, requireUnlistedUser, wishlistCo
    🔥 PORTFOLIO ROUTE (NEW)
 ================================ */
 router.get("/portfolio", authenticateToken, requireUnlistedUser, mainPortfolio);
-
 /* ================= REPORT ROUTES ================= */
 router.get("/reports/overview", authenticateToken, requireUnlistedUser, getOverallReports);
-
 router.get("/reports/product-summary", authenticateToken, requireUnlistedUser, getProductSummary);
-
 router.get("/reports/recent-investments", authenticateToken, requireUnlistedUser, getRecentInvestments);
-
 router.get("/reports/portfolio-distribution", authenticateToken, requireUnlistedUser, getPortfolioDistribution);
 
 /* ================= TICKET ROUTES ================= */
 
 router.post("/create", authenticateToken, createSupportTicket);
-
 router.get("/list", authenticateToken, getMyTickets);
-
 router.get("/categories", authenticateToken, getSupportCategories);
-
-router.post("/reply", authenticateToken, replyTicket);
-
-router.post("/close", authenticateToken, closeTicket);
-
+router.post("/:ticket_id/reply", authenticateToken, replyTicket);
+router.post("/:ticket_id/close", authenticateToken, closeTicket);
 router.get("/:ticket_id", authenticateToken, getTicketDetails);
 
 router.get("/rm/assigned-rm", authenticateToken, getAssignedRM);
+router.post('/enquiries', createEnquiry);
 
 export default router;
 
