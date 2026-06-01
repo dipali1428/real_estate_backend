@@ -5,6 +5,7 @@ import { getAllShares, getSharePriceGraph, getOverallMarketGraph, getTopMoversPu
 import {getCorporateActions, getCorporateActionsByShare,
 getCorporateActionsByType
 } from "../../controllers/publicController/publicController.js";
+import { getAllCreditCards } from "../../controllers/adminController/products/finance/creditcard/creditcard.controller.js";
 
 const router = express.Router();
 
@@ -26,6 +27,9 @@ router.get("/corporate-actions/share/:shareId", getCorporateActionsByShare);
 
 // ✅ Get corporate actions by type (PRESS / ARTICLE / REPORT)
 router.get("/corporate-actions/type/:type", getCorporateActionsByType);
+
+// ✅ Get all credit cards
+router.get("/credit-cards", getAllCreditCards);
 
 export default router;
 

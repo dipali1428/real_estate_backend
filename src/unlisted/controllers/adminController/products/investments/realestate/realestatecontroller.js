@@ -38,10 +38,13 @@ function safeNumeric(val) {
 function getVal(row, ...keys) {
   for (const key of keys) {
     if (row[key] !== undefined && row[key] !== '') return row[key];
-    // Try lowercase match
-    const lowerKey = key.toLowerCase();
+    
+    // Try normalized match (remove spaces, underscores, dashes, BOMs, etc.)
+    const normalize = (str) => str.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const normalizedKey = normalize(key);
+    
     for (const rowKey of Object.keys(row)) {
-      if (rowKey.toLowerCase().trim() === lowerKey) {
+      if (normalize(rowKey) === normalizedKey) {
         if (row[rowKey] !== undefined && row[rowKey] !== '') return row[rowKey];
       }
     }
@@ -126,7 +129,18 @@ export const uploadRealEstate = async (req, res) => {
           getVal(r, 'ownership_structure') || null,
           getVal(r, 'trustee_name') || null,
           getVal(r, 'llp_name') || null,
-          getVal(r, 'image_url') || null
+          (() => {
+            let img = getVal(r, 'image_url', 'image');
+            if (img && typeof img === 'string') {
+              // Step 1: Fix missing slash between .net and public (e.g., cloudfront.netpublic/ → cloudfront.net/public/)
+              img = img.replace('cloudfront.netpublic/', 'cloudfront.net/public/');
+              // Step 2: Remove any accidental double /public/public/ that the above fix may create
+              img = img.replace('/public/public/', '/public/');
+              // Step 3: Encode literal spaces in filenames
+              img = img.replace(/ /g, '%20');
+            }
+            return img || null;
+          })()
         ]);
       }
 
@@ -191,7 +205,7 @@ export const uploadRealEstate = async (req, res) => {
             ownership_structure = EXCLUDED.ownership_structure,
             trustee_name = EXCLUDED.trustee_name,
             llp_name = EXCLUDED.llp_name,
-            image_url = EXCLUDED.image_url,
+            image_url = COALESCE(EXCLUDED.image_url, tbl_real_estate_investments.image_url),
             updated_at = NOW();`,
           batch.flat()
         );

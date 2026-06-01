@@ -210,7 +210,8 @@ export const addWishlist = async (req, res) => {
           total_asset_value,
           status,
           project_type,
-          current_status
+          current_status,
+          image_url
         FROM tbl_real_estate_investments 
         WHERE id = $1
         `,
@@ -235,7 +236,8 @@ export const addWishlist = async (req, res) => {
           project_type: dbProperty.project_type,
           current_status: dbProperty.current_status,
           price: dbProperty.min_investment || price || 0,
-          logo_url: logo_url || "",
+          image_url: dbProperty.image_url || null,
+          logo_url: dbProperty.image_url || logo_url || "",
           is_fallback: false,
         };
       } else {

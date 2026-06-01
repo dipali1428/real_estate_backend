@@ -29,6 +29,11 @@ import { closeTicket } from "../../controllers/adminController/customersupport/c
 import { getTicketStats } from "../../controllers/adminController/customersupport/getTicketStats.js";
 import { uploadHomeLoanPlans, deleteHomeLoanPlan, updateHomeLoanPlan } from '../../controllers/adminController/products/finance/homeloan/homeLoanAdmin.controller.js';
 import { uploadMortgageLoanPlans, deleteMortgageLoanPlan, updateMortgageLoanPlan } from '../../controllers/adminController/products/finance/mortgageloan/mortgageLoanAdmin.controller.js';
+import { uploadCreditCards, getAllCreditCards, updateCreditCard, deleteCreditCard } from '../../controllers/adminController/products/finance/creditcard/creditcard.controller.js';
+import multer from 'multer';
+
+// Permissive multer for credit cards - accepts CSV and XLSX
+const ccUpload = multer({ storage: multer.memoryStorage() }).single('file');
 
 const router = express.Router()
 router.get("/dashboard", authenticateToken, requireUnlistedAdmin, adminDashboard);
@@ -121,6 +126,14 @@ router.delete("/home-loan/delete/:id", authenticateToken, requireUnlistedAdmin, 
 router.post("/mortgage-loan/upload", authenticateToken, uploadMortgageLoanPlans);
 router.put("/mortgage-loan/update/:id", authenticateToken, updateMortgageLoanPlan);
 router.delete("/mortgage-loan/delete/:id", authenticateToken, deleteMortgageLoanPlan);
+
+/* ===========================
+   CREDIT CARDS (Admin)
+=========================== */
+router.post("/credit-card/upload", authenticateToken, requireUnlistedAdmin, ccUpload, uploadCreditCards);
+router.get("/credit-card/all", authenticateToken, requireUnlistedAdmin, getAllCreditCards);
+router.put("/credit-card/:id", authenticateToken, requireUnlistedAdmin, updateCreditCard);
+router.delete("/credit-card/:id", authenticateToken, requireUnlistedAdmin, deleteCreditCard);
 
 // Customer Support Routes
 router.get("/tickets", getAllTickets);

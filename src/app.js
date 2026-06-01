@@ -32,10 +32,18 @@ app.use(
       'http://192.168.1.83:3000',
       'https://www.infinityarthvishva.com',
       'https://infinityarthvishva.com',
+      'https://192.168.1.46:3000',
+      'http://192.168.1.46:3000',
+      'http://192.168.1.56:3000',
     ],
     credentials: true,
   })
 );
+
+app.use((req, res, next) => {
+  console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
+  next();
+});
 
 app.use("/api/v1/webhooks", webhookRoutes);
 

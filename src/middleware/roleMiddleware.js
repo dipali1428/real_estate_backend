@@ -6,11 +6,12 @@ export const requireAdmin = (req, res, next) => {
 };
 
 export const requireUnlistedAdmin = (req, res, next) => {
+  console.log('RequireUnlistedAdmin middleware - user role:', req.user?.role, '| full user:', JSON.stringify(req.user));
   if (!req.user) {
     return res.status(401).json({ message: "Unauthorized" });
   }
 
-  if (req.user.role !== "UNLISTEDADMIN") {
+  if (req.user.role !== "UNLISTEDADMIN" && req.user.role !== "ADMIN") {
     return res
       .status(403)
       .json({ message: "Access denied. Unlisted Admin only." });
