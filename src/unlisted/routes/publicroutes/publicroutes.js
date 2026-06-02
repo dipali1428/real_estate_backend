@@ -6,7 +6,6 @@ import {getCorporateActions, getCorporateActionsByShare,
 getCorporateActionsByType
 } from "../../controllers/publicController/publicController.js";
 import { getAllCreditCards } from "../../controllers/adminController/products/finance/creditcard/creditcard.controller.js";
-
 const router = express.Router();
 
 router.get("/shares", getAllShares);

@@ -30,10 +30,7 @@ import { getTicketStats } from "../../controllers/adminController/customersuppor
 import { uploadHomeLoanPlans, deleteHomeLoanPlan, updateHomeLoanPlan } from '../../controllers/adminController/products/finance/homeloan/homeLoanAdmin.controller.js';
 import { uploadMortgageLoanPlans, deleteMortgageLoanPlan, updateMortgageLoanPlan } from '../../controllers/adminController/products/finance/mortgageloan/mortgageLoanAdmin.controller.js';
 import { uploadCreditCards, getAllCreditCards, updateCreditCard, deleteCreditCard } from '../../controllers/adminController/products/finance/creditcard/creditcard.controller.js';
-import multer from 'multer';
-
-// Permissive multer for credit cards - accepts CSV and XLSX
-const ccUpload = multer({ storage: multer.memoryStorage() }).single('file');
+import { uploadEducationLoans, updateEducationLoan, deleteEducationLoan } from '../../controllers/adminController/products/finance/educationloan/educationloancontroller.js';
 
 const router = express.Router()
 router.get("/dashboard", authenticateToken, requireUnlistedAdmin, adminDashboard);
@@ -82,6 +79,7 @@ router.post("/real-estate", uploadRealEstate);
 router.put("/real-estate/:id", authenticateToken, requireUnlistedAdmin, updateRealEstate);
 router.delete("/real-estate/:id", authenticateToken, requireUnlistedAdmin, deleteRealEstate);
 router.get("/user/demat/:userId", authenticateToken, requireUnlistedAdmin, getDematAccount);
+
 // router.post('/enquiries', createEnquiry);
 router.get("/enquirieslist", authenticateToken, requireUnlistedAdmin, getAllEnquiries);
 
@@ -130,10 +128,17 @@ router.delete("/mortgage-loan/delete/:id", authenticateToken, deleteMortgageLoan
 /* ===========================
    CREDIT CARDS (Admin)
 =========================== */
-router.post("/credit-card/upload", authenticateToken, requireUnlistedAdmin, ccUpload, uploadCreditCards);
-router.get("/credit-card/all", authenticateToken, requireUnlistedAdmin, getAllCreditCards);
+router.post("/credit-card/upload", authenticateToken, requireUnlistedAdmin, uploadCreditCards);
+router.get("/credit-card/all", authenticateToken, getAllCreditCards);
 router.put("/credit-card/:id", authenticateToken, requireUnlistedAdmin, updateCreditCard);
 router.delete("/credit-card/:id", authenticateToken, requireUnlistedAdmin, deleteCreditCard);
+
+/* ===========================
+   EDUCATION LOANS (Admin)
+=========================== */
+router.post("/education-loan/upload", authenticateToken, requireUnlistedAdmin, uploadEducationLoans);
+router.put("/education-loan/:id", authenticateToken, requireUnlistedAdmin, updateEducationLoan);
+router.delete("/education-loan/:id", authenticateToken, requireUnlistedAdmin, deleteEducationLoan);
 
 // Customer Support Routes
 router.get("/tickets", getAllTickets);

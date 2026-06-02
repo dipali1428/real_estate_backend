@@ -25,23 +25,32 @@ function getVal(row, ...keys) {
   return null;
 }
 
-// ✅ Upload Credit Cards from CSV/XLSX
-// Route must pass multer middleware: upload.single('file')
+import fs from 'fs';
+
+// ✅ Upload Credit Cards from CSV/XLSX (No Multer)
 export const uploadCreditCards = async (req, res) => {
   try {
-    if (!req.file) {
+    const { fileName, base64Data } = req.body;
+    if (!fileName || !base64Data) {
       return res.status(400).json({ success: false, message: 'No file uploaded ❌' });
     }
 
-    const ext = path.extname(req.file.originalname).toLowerCase();
+    const ext = path.extname(fileName).toLowerCase();
+    
+    // Extract base64 content
+    const base64Content = base64Data.includes(';base64,') ? base64Data.split(';base64,').pop() : base64Data;
+    const fileBuffer = Buffer.from(base64Content, 'base64');
+    
+    // File is processed directly from memory (fileBuffer)
+
     let rows = [];
 
     if (ext === '.csv') {
-      const data = req.file.buffer.toString('utf-8');
+      const data = fileBuffer.toString('utf-8');
       const workbook = xlsx.read(data, { type: 'string' });
       rows = xlsx.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
     } else {
-      const workbook = xlsx.read(req.file.buffer, { type: 'buffer' });
+      const workbook = xlsx.read(fileBuffer, { type: 'buffer' });
       rows = xlsx.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
     }
 
