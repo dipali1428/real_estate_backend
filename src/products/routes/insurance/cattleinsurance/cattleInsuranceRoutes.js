@@ -1,5 +1,5 @@
 import express from 'express';
-import { getAllCattleInsurance } from '../../../controller/finance/cattleinsurance/cattleInsuranceController.js';
+import { getAllCattleInsurance } from '../../../controller/insurance/cattleinsurance/cattleInsuranceController.js';
 
 const router = express.Router();
 
