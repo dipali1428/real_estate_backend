@@ -25,25 +25,113 @@ function getVal(row, ...keys) {
   return null;
 }
 
-import fs from 'fs';
+// Utility helper to parse multipart/form-data CSV uploads without multer
+const parseMultipartCSV = (req) => {
+  return new Promise((resolve, reject) => {
+    const contentType = req.headers['content-type'] || '';
+    const boundaryMatch = contentType.match(/boundary=(.+)$/);
+    if (!boundaryMatch) {
+      return reject(new Error('No boundary found in Content-Type header'));
+    }
+    let boundary = boundaryMatch[1];
+    if (boundary.startsWith('"') && boundary.endsWith('"')) {
+      boundary = boundary.slice(1, -1);
+    }
+    
+    let chunks = [];
+    req.on('data', (chunk) => {
+      chunks.push(chunk);
+    });
+    
+    req.on('end', () => {
+      try {
+        const buffer = Buffer.concat(chunks);
+        const boundaryBuffer = Buffer.from('--' + boundary);
+        
+        let lastIdx = 0;
+        let idx = buffer.indexOf(boundaryBuffer);
+        
+        while (idx !== -1) {
+          const part = buffer.slice(lastIdx, idx);
+          if (part.length > 0) {
+            let headerEnd = part.indexOf(Buffer.from('\r\n\r\n'));
+            let headerLength = 4;
+            if (headerEnd === -1) {
+              headerEnd = part.indexOf(Buffer.from('\n\n'));
+              headerLength = 2;
+            }
+            
+            if (headerEnd !== -1) {
+              const headerStr = part.slice(0, headerEnd).toString('utf-8');
+              if (headerStr.includes('filename=')) {
+                const filenameMatch = headerStr.match(/filename="([^"]+)"/i);
+                const fileName = filenameMatch ? filenameMatch[1] : 'uploaded_file.csv';
+                
+                let fileData = part.slice(headerEnd + headerLength);
+                // Strip leading \r\n or \n if present in the data part
+                if (fileData.slice(0, 2).toString() === '\r\n') {
+                  fileData = fileData.slice(2);
+                } else if (fileData.slice(0, 1).toString() === '\n') {
+                  fileData = fileData.slice(1);
+                }
+                // Strip trailing \r\n or \n
+                if (fileData.slice(-2).toString() === '\r\n') {
+                  fileData = fileData.slice(0, -2);
+                } else if (fileData.slice(-1).toString() === '\n') {
+                  fileData = fileData.slice(0, -1);
+                }
+                return resolve({ fileName, fileBuffer: fileData });
+              }
+            }
+          }
+          lastIdx = idx + boundaryBuffer.length;
+          idx = buffer.indexOf(boundaryBuffer, lastIdx);
+        }
+        reject(new Error('No file part found in request'));
+      } catch (err) {
+        reject(err);
+      }
+    });
+    
+    req.on('error', (err) => reject(err));
+  });
+};
 
-// ✅ Upload Credit Cards from CSV/XLSX (No Multer)
+// ✅ Upload Credit Cards from CSV/XLSX (supports Base64 JSON and multipart/form-data - No Multer)
 export const uploadCreditCards = async (req, res) => {
   try {
-    const { fileName, base64Data } = req.body;
-    if (!fileName || !base64Data) {
-      return res.status(400).json({ success: false, message: 'No file uploaded ❌' });
+    let fileName;
+    let fileBuffer;
+    const contentType = req.headers['content-type'] || '';
+
+    if (contentType.includes('application/json')) {
+      const { fileName: fName, base64Data } = req.body || {};
+      if (!fName || !base64Data) {
+        return res.status(400).json({ success: false, message: 'No file uploaded or missing fields (fileName/base64Data) ❌' });
+      }
+      fileName = fName;
+      const base64Content = base64Data.includes(';base64,') ? base64Data.split(';base64,').pop() : base64Data;
+      fileBuffer = Buffer.from(base64Content, 'base64');
+    } else if (contentType.includes('multipart/form-data')) {
+      try {
+        const parsed = await parseMultipartCSV(req);
+        fileName = parsed.fileName;
+        fileBuffer = parsed.fileBuffer;
+      } catch (parseErr) {
+        return res.status(400).json({
+          success: false,
+          message: `Failed to parse form-data: ${parseErr.message} ❌`,
+        });
+      }
+    } else {
+      return res.status(400).json({
+        success: false,
+        message: "Unsupported Content-Type. Please use application/json or multipart/form-data. ❌",
+      });
     }
 
-    const ext = path.extname(fileName).toLowerCase();
-    
-    // Extract base64 content
-    const base64Content = base64Data.includes(';base64,') ? base64Data.split(';base64,').pop() : base64Data;
-    const fileBuffer = Buffer.from(base64Content, 'base64');
-    
-    // File is processed directly from memory (fileBuffer)
-
     let rows = [];
+    const ext = path.extname(fileName).toLowerCase();
 
     if (ext === '.csv') {
       const data = fileBuffer.toString('utf-8');
