@@ -32,6 +32,7 @@ import { uploadMortgageLoanPlans, deleteMortgageLoanPlan, updateMortgageLoanPlan
 import { uploadCreditCards, getAllCreditCards, updateCreditCard, deleteCreditCard } from '../../controllers/adminController/products/finance/creditcard/creditcard.controller.js';
 import { uploadEducationLoans, updateEducationLoan, deleteEducationLoan } from '../../controllers/adminController/products/finance/educationloan/educationloancontroller.js';
 import { uploadCattleInsurance, updateCattleInsurance, deleteCattleInsurance } from '../../controllers/adminController/products/finance/cattleinsurance/cattleinsurancecontroller.js';
+import { uploadPetInsurance, updatePetInsurance, deletePetInsurance } from '../../controllers/adminController/products/insurance/petinsurance/petinsurancecontroller.js';
 import { uploadCSV } from "../../../middleware/uploadCSVMiddleware.js";
 
 const router = express.Router()
@@ -148,6 +149,13 @@ router.delete("/education-loan/:id", authenticateToken, requireUnlistedAdmin, de
 router.post("/cattle-insurance/upload", authenticateToken, requireUnlistedAdmin, uploadCattleInsurance);
 router.put("/cattle-insurance/:id", authenticateToken, requireUnlistedAdmin, updateCattleInsurance);
 router.delete("/cattle-insurance/:id", authenticateToken, requireUnlistedAdmin, deleteCattleInsurance);
+
+/* ===========================
+   PET INSURANCE (Admin)
+=========================== */
+router.post("/pet-insurance/upload", authenticateToken, requireUnlistedAdmin, uploadPetInsurance);
+router.put("/pet-insurance/:id", authenticateToken, requireUnlistedAdmin, updatePetInsurance);
+router.delete("/pet-insurance/:id", authenticateToken, requireUnlistedAdmin, deletePetInsurance);
 
 // Customer Support Routes
 router.get("/tickets", getAllTickets);
